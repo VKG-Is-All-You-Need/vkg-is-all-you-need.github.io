@@ -1,0 +1,1254 @@
+---
+import '../../styles/explorer.css';
+import Icon from '../ui/Icon.astro';
+import { getDualAgentComparison } from '../../lib/netops/network';
+import { langOf } from '../../i18n';
+import { setLang } from '../../i18n/runtime';
+
+const lang = langOf(Astro.url.pathname);
+setLang(lang);
+const arena = getDualAgentComparison();
+
+const t = {
+  zh: {
+    stepsLabel: '双 Agent 演示流程',
+    steps: ['任务与隐患', '传统 AI Agent', '动态本体 + Batfish', '应用到沙箱'],
+    controls: '场景控制',
+    restartBtn: '重新开始',
+    docksHide: '收起两侧',
+    docksShow: '展开对比',
+    collapse: '收起',
+    expandLeft: '传统 Agent',
+    expandRight: '动态本体 Agent',
+    layers: '分层',
+    topology: '拓扑',
+    night: '夜晚',
+    rotate: '自动旋转',
+    reset: '复位视角',
+    fullscreen: '全屏',
+    plan: '企业双线网络拓扑平面图，点击可选择节点',
+    planCaption: '拓扑图',
+    sandboxRisk: '沙箱状态：WAN-BACKUP 漏设拦截 · 断链直穿核心库',
+    tradLabel: '对照方案 · 无本体',
+    tradPending: '待运行',
+    tradRun: '运行传统 AI Agent',
+    tradEmpty:
+      '点击上方按钮运行传统 AI Agent，查看其直接读取思科配置后的黑盒输出与 Batfish 验收结果。',
+    tradCliLabel: '返回给用户的黑盒输出（仅原始 CLI）',
+    ontoLabel: '动态本体方案 · VKG + Batfish',
+    ontoPending: '待运行',
+    ontoRun: '运行动态本体 Agent',
+    ontoApply: '应用方案到沙箱',
+    ontoEmpty:
+      '点击运行动态本体 Agent，观察 OWL 公理如何识别闲置备链并经 Batfish 双态仿真验证（3/3 通过）。',
+    ontoActionLabel: 'OWL 推理、受控 Action 与双态验证',
+    ontoCliLabel: '自动编译下发的思科配置',
+    checksTitle: 'Batfish 双态验收（3 项）',
+    passTag: '通过',
+    tourSkip: '跳过导览',
+    tourPrev: '上一步',
+    tourNext: '下一步',
+    hint: '拖动旋转 · 滚轮缩放 · 点击路由器查看四层详情 · F 全屏',
+  },
+  en: {
+    stepsLabel: 'Dual-Agent demo workflow',
+    steps: ['Task & Risk', 'Traditional Agent', 'Dynamic Ontology', 'Apply to Sandbox'],
+    controls: 'Scene controls',
+    restartBtn: 'Restart tour',
+    docksHide: 'Hide panels',
+    docksShow: 'Show panels',
+    collapse: 'Hide',
+    expandLeft: 'Traditional',
+    expandRight: 'Ontology Agent',
+    layers: 'Layers',
+    topology: 'Topology',
+    night: 'Night',
+    rotate: 'Auto-rotate',
+    reset: 'Reset view',
+    fullscreen: 'Full screen',
+    plan: 'Enterprise dual-link topology plan; click to select a node',
+    planCaption: 'Topology',
+    sandboxRisk: 'Sandbox: WAN-BACKUP missing ACL · Failover exposes Core DB',
+    tradLabel: 'Baseline · No ontology',
+    tradPending: 'Ready',
+    tradRun: 'Run Traditional Agent',
+    tradEmpty:
+      'Run the traditional AI Agent to see its raw CLI black-box output and Batfish dual-state audit.',
+    tradCliLabel: 'Black-box output returned to user (raw CLI only)',
+    ontoLabel: 'Dynamic Ontology · VKG + Batfish',
+    ontoPending: 'Ready',
+    ontoRun: 'Run Ontology Agent',
+    ontoApply: 'Apply fix to sandbox',
+    ontoEmpty:
+      'Run the Dynamic Ontology Agent to see OWL boundary reasoning and Batfish dual-state verification (3/3).',
+    ontoActionLabel: 'OWL inference, constrained Action & verification',
+    ontoCliLabel: 'Compiled Cisco IOS config',
+    checksTitle: 'Batfish dual-state checks (3)',
+    passTag: 'PASS',
+    tourSkip: 'Skip tour',
+    tourPrev: 'Back',
+    tourNext: 'Next',
+    hint: 'Drag to rotate · Scroll to zoom · Click a router for 4-layer data · F for full screen',
+  },
+}[lang];
+---
+
+<div
+  class="geo xp netops-xp"
+  data-netops
+  data-view="topology"
+  data-left-open="false"
+  data-right-open="false"
+>
+  <div class="netops-workspace" data-netops-workspace>
+    <!-- ==================== 左侧独立停靠栏（图外左侧，不遮挡三维图，可随时收起） ==================== -->
+    <aside class="dock dock-left" data-dock="left" aria-label={arena.traditional.title}>
+      <div class="dock-inner">
+        <div class="dock-topbar">
+          <p class="panel-label">{t.tradLabel}</p>
+          <button
+            type="button"
+            class="dock-collapse"
+            data-toggle-left
+            aria-label={t.collapse}
+            title={t.collapse}
+          >
+            <span>‹ {t.collapse}</span>
+          </button>
+        </div>
+
+        <div class="agent-head">
+          <h3 class="agent-title title-risk">{arena.traditional.title}</h3>
+          <span class="score-badge" data-trad-badge data-state="idle">
+            {t.tradPending}
+          </span>
+        </div>
+
+        <div class="agent-cta-row">
+          <button type="button" class="agent-btn agent-btn-risk" data-run-trad>
+            <Icon name="sparkles" size={14} />
+            <span data-label>{t.tradRun}</span>
+          </button>
+        </div>
+
+        <p class="agent-empty" data-trad-empty>
+          {t.tradEmpty}
+        </p>
+
+        <div class="agent-body" data-trad-body hidden>
+          <div class="verdict verdict-risk">
+            {arena.traditional.problems.map((p) => (
+              <p>
+                <b>{p.label}：</b>
+                {p.prefix}
+                <strong>{p.accent}</strong>
+              </p>
+            ))}
+          </div>
+
+          <div class="mini-code">
+            <p class="mini-code-label">{t.tradCliLabel}</p>
+            <pre><code>{arena.traditional.blackboxCli}</code></pre>
+          </div>
+
+          <div class="mini-checks">
+            <p class="mini-checks-label">{t.checksTitle}</p>
+            <ul role="list">
+              {arena.traditional.checks.map((c) => (
+                <li class={c.ok ? 'chk-ok' : 'chk-fail'}>
+                  <span>{c.label}</span>
+                  <b>{c.ok ? t.passTag : c.failTag}</b>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ==================== 中间纯净三维交互舞台（零遮挡） ==================== -->
+    <div class="stage netops-stage" data-netops-stage>
+      <div class="viewport" data-netops-viewport>
+        <div class="pins" data-netops-pins aria-hidden="true"></div>
+        <p class="status" data-netops-status role="status"></p>
+
+        <!-- 左右折叠时的边缘快捷展开按钮 -->
+        <button
+          type="button"
+          class="edge-tab edge-tab-left"
+          data-expand-left
+          aria-label={t.expandLeft}
+        >
+          <span>{t.expandLeft} ›</span>
+        </button>
+        <button
+          type="button"
+          class="edge-tab edge-tab-right"
+          data-expand-right
+          aria-label={t.expandRight}
+        >
+          <span>‹ {t.expandRight}</span>
+        </button>
+
+        <!-- 顶部交互流程条（可点击直接切换步骤） -->
+        <ol class="steps netops-steps" aria-label={t.stepsLabel}>
+          {t.steps.map((step, i) => (
+            <li>
+              <button type="button" data-netops-step={i} aria-pressed={i === 0 ? 'true' : 'false'}>
+                <span>{i + 1}</span>
+                {step}
+              </button>
+            </li>
+          ))}
+        </ol>
+
+        <!-- 顶部沙箱实时状态徽章 -->
+        <p class="sandbox-pill" data-sandbox-pill data-state="risk" aria-live="polite">
+          <i aria-hidden="true"></i>
+          <span data-sandbox-text>{t.sandboxRisk}</span>
+        </p>
+
+        <!-- 底部导览卡片（参照 /examples/city/） -->
+        <section class="tour" data-tour hidden aria-live="polite">
+          <div class="tour-progress" aria-hidden="true">
+            <span data-tour-bar></span>
+          </div>
+          <p class="tour-step" data-tour-step></p>
+          <h3 class="tour-title" data-tour-title></h3>
+          <p class="tour-text" data-tour-text></p>
+          <div class="tour-actions">
+            <button type="button" class="tour-skip" data-tour-skip>
+              {t.tourSkip}
+            </button>
+            <button type="button" class="tour-prev" data-tour-prev>
+              {t.tourPrev}
+            </button>
+            <button type="button" class="tour-apply" data-tour-apply hidden>
+              <Icon name="check" size={14} />
+              <span data-label>{t.ontoApply}</span>
+            </button>
+            <button type="button" class="tour-next" data-tour-next>
+              {t.tourNext}
+            </button>
+          </div>
+        </section>
+
+        <!-- 底部控制工具栏 -->
+        <div class="toolbar" role="group" aria-label={t.controls}>
+          <button type="button" class="tour-trigger" data-netops-restart>
+            <Icon name="sparkles" size={15} />
+            <span>{t.restartBtn}</span>
+          </button>
+          <button type="button" data-toggle-both aria-pressed="false">
+            <Icon name="grid" size={15} />
+            <span data-label>{t.docksShow}</span>
+          </button>
+          <button type="button" data-netops-view aria-pressed="false">
+            <Icon name="layers" size={16} />
+            <span data-label>{t.topology}</span>
+          </button>
+          <button type="button" data-netops-mode data-geo-mode aria-pressed="true">
+            <Icon name="moon" size={16} class="when-night" />
+            <Icon name="sun" size={16} class="when-day" />
+            <span data-label>{t.night}</span>
+          </button>
+          <button type="button" data-netops-rotate data-geo-rotate aria-pressed="false">
+            <Icon name="rotate" size={16} />
+            <span>{t.rotate}</span>
+          </button>
+          <button type="button" data-netops-reset>
+            <Icon name="home" size={16} />
+            <span>{t.reset}</span>
+          </button>
+          <button
+            type="button"
+            data-netops-fullscreen
+            data-geo-fullscreen
+            aria-pressed="false"
+            aria-label={t.fullscreen}
+          >
+            <Icon name="maximize" size={16} class="when-normal" />
+            <Icon name="minimize" size={16} class="when-full" />
+            <span data-label>{t.fullscreen}</span>
+          </button>
+        </div>
+
+        <!-- 右下角小巧 2D 拓扑平面图 -->
+        <figure class="planbox netops-planbox">
+          <canvas data-netops-plan data-geo-plan role="img" aria-label={t.plan}></canvas>
+          <figcaption>
+            {t.planCaption} <span>5 IOS</span>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <!-- ==================== 右侧独立停靠栏（图外右侧，不遮挡三维图，可随时收起） ==================== -->
+    <aside class="dock dock-right" data-dock="right" aria-label={arena.ontology.title}>
+      <div class="dock-inner">
+        <div class="dock-topbar">
+          <p class="panel-label">{t.ontoLabel}</p>
+          <button
+            type="button"
+            class="dock-collapse"
+            data-toggle-right
+            aria-label={t.collapse}
+            title={t.collapse}
+          >
+            <span>{t.collapse} ›</span>
+          </button>
+        </div>
+
+        <!-- 常规视图：动态本体 Agent -->
+        <div class="agent-pane" data-onto-pane>
+          <div class="agent-head">
+            <h3 class="agent-title title-ok">{arena.ontology.title}</h3>
+            <span class="score-badge" data-onto-badge data-state="idle">
+              {t.ontoPending}
+            </span>
+          </div>
+
+          <div class="agent-cta-row">
+            <button type="button" class="agent-btn agent-btn-primary" data-run-onto>
+              <Icon name="layers" size={14} />
+              <span data-label>{t.ontoRun}</span>
+            </button>
+            <button type="button" class="agent-btn agent-btn-ok" data-apply-sandbox disabled>
+              <Icon name="check" size={14} />
+              <span data-label>{t.ontoApply}</span>
+            </button>
+          </div>
+
+          <p class="agent-empty" data-onto-empty>
+            {t.ontoEmpty}
+          </p>
+
+          <div class="agent-body" data-onto-body hidden>
+            <div class="verdict verdict-ok">
+              {arena.ontology.advantages.map((a) => (
+                <p>
+                  <b>{a.label}：</b>
+                  {a.prefix}
+                  <strong>{a.accent}</strong>
+                </p>
+              ))}
+            </div>
+
+            <div class="mini-code">
+              <p class="mini-code-label">{t.ontoActionLabel}</p>
+              <pre><code>{arena.ontology.actionLog}</code></pre>
+            </div>
+
+            <details class="cli-details">
+              <summary>{t.ontoCliLabel}</summary>
+              <pre><code>{arena.ontology.compiledCli}</code></pre>
+            </details>
+
+            <div class="mini-checks">
+              <p class="mini-checks-label">{t.checksTitle}</p>
+              <ul role="list">
+                {arena.ontology.checks.map((c) => (
+                  <li class="chk-ok">
+                    <span>{c.label}</span>
+                    <b>{t.passTag}</b>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- 点击 3D 路由器/资产时展示的四层节点检查器 -->
+        <div class="node-inspector" data-netops-info hidden aria-live="polite"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<style>
+  /* ── 三栏外置停靠工作区：左右对比栏完全在三维图外侧，绝不遮挡画面，且可独立收起/展开 ── */
+  .netops-workspace {
+    display: grid;
+    grid-template-columns: 0px minmax(0, 1fr) 0px;
+    gap: 0;
+    align-items: stretch;
+    transition:
+      grid-template-columns 0.32s var(--ease),
+      gap 0.32s var(--ease);
+  }
+
+  .netops-xp[data-left-open='true'][data-right-open='false'] .netops-workspace {
+    grid-template-columns: 320px minmax(0, 1fr) 0px;
+    gap: 14px;
+  }
+
+  .netops-xp[data-left-open='false'][data-right-open='true'] .netops-workspace {
+    grid-template-columns: 0px minmax(0, 1fr) 330px;
+    gap: 14px;
+  }
+
+  .netops-xp[data-left-open='true'][data-right-open='true'] .netops-workspace {
+    grid-template-columns: 316px minmax(0, 1fr) 326px;
+    gap: 14px;
+  }
+
+  /* 中间三维舞台 */
+  .netops-stage {
+    height: clamp(640px, 82vh, 760px);
+    min-width: 0;
+  }
+
+  /* 左右外置停靠侧栏 */
+  .dock {
+    min-width: 0;
+    height: clamp(640px, 82vh, 760px);
+    border-radius: 20px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity 0.24s var(--ease),
+      border-color 0.25s;
+  }
+
+  .dock-left {
+    border-top: 2px solid color-mix(in srgb, #e24c58 78%, transparent);
+  }
+
+  .dock-right {
+    border-top: 2px solid color-mix(in srgb, var(--accent) 82%, transparent);
+  }
+
+  .netops-xp[data-left-open='true'] .dock-left,
+  .netops-xp[data-right-open='true'] .dock-right {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .netops-xp[data-left-open='false'] .dock-left,
+  .netops-xp[data-right-open='false'] .dock-right {
+    border-width: 0;
+  }
+
+  .dock-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    height: 100%;
+    padding: 14px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .dock-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .dock-collapse {
+    display: inline-flex;
+    align-items: center;
+    height: 25px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    font-size: 11.5px;
+    color: var(--muted);
+    transition:
+      color 0.2s,
+      border-color 0.2s;
+  }
+
+  .dock-collapse:hover {
+    color: var(--ink);
+    border-color: var(--line-strong);
+  }
+
+  /* 侧栏收起时显示在三维舞台左右边缘的快捷展开标签 */
+  .edge-tab {
+    position: absolute;
+    top: 50%;
+    z-index: 3;
+    translate: 0 -50%;
+    display: inline-flex;
+    align-items: center;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+    box-shadow: var(--shadow);
+    transition:
+      opacity 0.25s,
+      transform 0.25s,
+      border-color 0.2s;
+  }
+
+  .edge-tab-left {
+    left: 14px;
+    border-color: color-mix(in srgb, #e24c58 55%, var(--line));
+  }
+
+  .edge-tab-right {
+    right: 14px;
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  }
+
+  .edge-tab:hover {
+    transform: translateY(-1px);
+  }
+
+  .netops-xp[data-left-open='true'] .edge-tab-left,
+  .netops-xp[data-right-open='true'] .edge-tab-right {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* 顶部步骤条（始终显示，支持直接点击跳转） */
+  .netops-xp .netops-steps {
+    display: flex !important;
+    padding: 4px;
+    gap: 2px;
+  }
+
+  .netops-xp .netops-steps li {
+    padding: 0;
+  }
+
+  .netops-xp .netops-steps button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px 4px 6px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    color: var(--muted);
+    transition:
+      color 0.2s,
+      background-color 0.2s;
+  }
+
+  .netops-xp .netops-steps button:hover {
+    color: var(--ink);
+  }
+
+  .netops-xp .netops-steps button[aria-pressed='true'] {
+    color: var(--ink);
+    background: var(--accent-soft);
+  }
+
+  .netops-xp .netops-steps button[aria-pressed='true'] span {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #041015;
+  }
+
+  .netops-xp .netops-steps button.is-done {
+    color: var(--ink-2);
+  }
+
+  /* 顶部沙箱状态徽章 */
+  .sandbox-pill {
+    position: absolute;
+    top: 58px;
+    left: 50%;
+    z-index: 2;
+    translate: -50% 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 14px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, #e24c58 45%, var(--line));
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+    transition:
+      border-color 0.3s,
+      background-color 0.3s;
+  }
+
+  .sandbox-pill i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #e24c58;
+    box-shadow: 0 0 10px #e24c58;
+    transition: background-color 0.3s;
+  }
+
+  .sandbox-pill[data-state='ok'] {
+    border-color: color-mix(in srgb, #2fb67c 55%, var(--line));
+  }
+
+  .sandbox-pill[data-state='ok'] i {
+    background: #2fb67c;
+    box-shadow: 0 0 10px #2fb67c;
+  }
+
+  /* 右下角小巧拓扑图 */
+  .netops-planbox {
+    width: 196px;
+    padding: 7px 8px 5px;
+    right: 14px;
+    bottom: 14px;
+  }
+
+  .netops-planbox canvas {
+    aspect-ratio: 16 / 9;
+  }
+
+  /* 侧栏内容样式 */
+  .agent-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .agent-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .agent-title {
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  .title-risk {
+    color: #f87171;
+  }
+
+  .title-ok {
+    color: var(--accent-ink);
+  }
+
+  :global([data-theme='light']) .title-risk {
+    color: #c62828;
+  }
+
+  :global([data-theme='light']) .title-ok {
+    color: #0b5d73;
+  }
+
+  .score-badge {
+    flex: none;
+    padding: 2px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+    font: 600 11.5px var(--font-mono);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .score-badge[data-state='risk'] {
+    border-color: color-mix(in srgb, #e24c58 55%, transparent);
+    background: color-mix(in srgb, #e24c58 14%, transparent);
+    color: #f87171;
+  }
+
+  .score-badge[data-state='ok'] {
+    border-color: color-mix(in srgb, #2fb67c 55%, transparent);
+    background: color-mix(in srgb, #2fb67c 14%, transparent);
+    color: #34d399;
+  }
+
+  :global([data-theme='light']) .score-badge[data-state='risk'] {
+    color: #c62828;
+  }
+
+  :global([data-theme='light']) .score-badge[data-state='ok'] {
+    color: #0e7a4d;
+  }
+
+  .agent-cta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .agent-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex: 1 1 auto;
+    height: 33px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+    transition:
+      border-color 0.2s,
+      background-color 0.2s,
+      opacity 0.2s;
+  }
+
+  .agent-btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .agent-btn-risk {
+    border-color: color-mix(in srgb, #e24c58 58%, transparent);
+    background: color-mix(in srgb, #e24c58 14%, transparent);
+  }
+
+  .agent-btn-risk:hover:not(:disabled) {
+    background: color-mix(in srgb, #e24c58 22%, transparent);
+  }
+
+  .agent-btn-primary {
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+
+  .agent-btn-primary:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+
+  .agent-btn-ok {
+    border-color: color-mix(in srgb, #2fb67c 60%, transparent);
+    background: color-mix(in srgb, #2fb67c 16%, transparent);
+    color: #34d399;
+  }
+
+  .agent-btn-ok[aria-pressed='true'] {
+    background: color-mix(in srgb, #2fb67c 26%, transparent);
+  }
+
+  :global([data-theme='light']) .agent-btn-ok {
+    color: #0e7a4d;
+  }
+
+  .agent-empty {
+    padding: 12px;
+    border-radius: 10px;
+    border: 1px dashed var(--line-strong);
+    font-size: 12.5px;
+    line-height: 1.65;
+    color: var(--muted);
+  }
+
+  .agent-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .agent-body[hidden],
+  .agent-empty[hidden],
+  .agent-pane[hidden],
+  .node-inspector[hidden] {
+    display: none;
+  }
+
+  .verdict {
+    display: grid;
+    gap: 5px;
+    padding: 9px 11px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--ink-2);
+  }
+
+  .verdict-risk {
+    border: 1px solid color-mix(in srgb, #e24c58 35%, var(--line));
+    background: color-mix(in srgb, #e24c58 8%, var(--surface-2));
+  }
+
+  .verdict-risk strong {
+    color: #f87171;
+  }
+
+  :global([data-theme='light']) .verdict-risk strong {
+    color: #c62828;
+  }
+
+  .verdict-ok {
+    border: 1px solid color-mix(in srgb, #2fb67c 35%, var(--line));
+    background: color-mix(in srgb, #2fb67c 8%, var(--surface-2));
+  }
+
+  .verdict-ok strong {
+    color: #34d399;
+  }
+
+  :global([data-theme='light']) .verdict-ok strong {
+    color: #0e7a4d;
+  }
+
+  .mini-code {
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--code-bg);
+    overflow: hidden;
+  }
+
+  .mini-code-label {
+    padding: 5px 10px;
+    border-bottom: 1px solid var(--line);
+    font-size: 11px;
+    color: var(--faint);
+  }
+
+  .mini-code pre {
+    margin: 0;
+    padding: 8px 10px;
+    overflow-x: auto;
+    font: 11px/1.55 var(--font-mono);
+    color: var(--code-ink);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .cli-details {
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--code-bg);
+    overflow: hidden;
+  }
+
+  .cli-details summary {
+    padding: 6px 10px;
+    font-size: 11.5px;
+    color: var(--accent-ink);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .cli-details pre {
+    margin: 0;
+    padding: 8px 10px;
+    border-top: 1px solid var(--line);
+    font: 11px/1.55 var(--font-mono);
+    color: var(--code-ink);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .mini-checks-label {
+    margin-bottom: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--faint);
+  }
+
+  .mini-checks ul {
+    display: grid;
+    gap: 5px;
+  }
+
+  .mini-checks li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    font-size: 11.5px;
+    line-height: 1.45;
+  }
+
+  .mini-checks li.chk-fail {
+    border-color: color-mix(in srgb, #e24c58 45%, var(--line));
+    background: color-mix(in srgb, #e24c58 10%, var(--surface-2));
+    color: #f87171;
+    font-weight: 600;
+  }
+
+  :global([data-theme='light']) .mini-checks li.chk-fail {
+    color: #c62828;
+  }
+
+  .mini-checks li b {
+    flex: none;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font: 600 10.5px var(--font-mono);
+    white-space: nowrap;
+  }
+
+  .mini-checks li.chk-ok b {
+    background: color-mix(in srgb, #2fb67c 18%, transparent);
+    color: #34d399;
+  }
+
+  :global([data-theme='light']) .mini-checks li.chk-ok b {
+    color: #0e7a4d;
+  }
+
+  .mini-checks li.chk-fail b {
+    background: color-mix(in srgb, #e24c58 20%, transparent);
+    color: #f87171;
+  }
+
+  :global([data-theme='light']) .mini-checks li.chk-fail b {
+    color: #c62828;
+  }
+
+  /* 节点四层检查器 */
+  .node-inspector {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .node-inspector :global(.info-kind) {
+    font-size: 12px;
+    color: var(--accent-ink);
+  }
+
+  .node-inspector :global(.info-title) {
+    margin-top: -6px;
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .node-inspector :global(.info-text) {
+    margin-top: -4px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .node-inspector :global(.info-label) {
+    font-size: 11.5px;
+    color: var(--faint);
+  }
+
+  .node-inspector :global(.info-row) {
+    display: grid;
+    margin-top: -4px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font: 11.5px/1.55 var(--font-mono);
+    overflow: hidden;
+  }
+
+  .node-inspector :global(.info-row div) {
+    display: grid;
+    grid-template-columns: 74px minmax(0, 1fr);
+  }
+
+  .node-inspector :global(.info-row div + div) {
+    border-top: 1px solid var(--line);
+  }
+
+  .node-inspector :global(.info-row dt) {
+    padding: 4px 8px;
+    color: var(--faint);
+    background: var(--surface-2);
+  }
+
+  .node-inspector :global(.info-row dd) {
+    padding: 4px 8px;
+    overflow-wrap: anywhere;
+  }
+
+  .node-inspector :global(.code) {
+    margin: -4px 0 0;
+    padding: 10px;
+    border-radius: 10px;
+    background: var(--code-bg);
+    color: var(--code-ink);
+    font: 11px/1.6 var(--font-mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .node-inspector :global(.info-close) {
+    align-self: flex-start;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--accent-ink);
+  }
+
+  /* 导览浮层（参照 /examples/city/） */
+  .tour {
+    position: absolute;
+    left: 50%;
+    bottom: 66px;
+    z-index: 4;
+    width: min(540px, calc(100% - 32px));
+    translate: -50% 0;
+    padding: 15px 18px 13px;
+    border-radius: 16px;
+    border: 1px solid color-mix(in srgb, var(--accent) 48%, var(--line));
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    animation: tour-in 0.35s var(--ease);
+  }
+
+  @keyframes tour-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+
+  .tour[hidden] {
+    display: none;
+  }
+
+  .tour-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 3px;
+    background: var(--line);
+  }
+
+  .tour-progress span {
+    display: block;
+    width: 20%;
+    height: 100%;
+    background: var(--accent);
+    transition: width 0.35s var(--ease);
+  }
+
+  .tour-step {
+    font: 600 12px var(--font-mono);
+    color: var(--accent-ink);
+  }
+
+  .tour-title {
+    margin-top: 2px;
+    font-size: 16.5px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .tour-text {
+    margin-top: 6px;
+    font-size: 13.5px;
+    line-height: 1.65;
+    color: var(--ink-2);
+  }
+
+  .tour-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .tour-actions button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 31px;
+    padding: 0 13px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  .tour-skip {
+    margin-right: auto;
+    color: var(--faint);
+  }
+
+  .tour-skip:hover {
+    color: var(--ink);
+  }
+
+  .tour-prev {
+    border: 1px solid var(--line-strong);
+    color: var(--ink-2);
+  }
+
+  .tour-prev:disabled {
+    opacity: 0.38;
+  }
+
+  .tour-apply {
+    border: 1px solid color-mix(in srgb, #2fb67c 65%, transparent);
+    background: color-mix(in srgb, #2fb67c 20%, transparent);
+    color: #34d399;
+    font-weight: 600;
+  }
+
+  :global([data-theme='light']) .tour-apply {
+    color: #0e7a4d;
+  }
+
+  .tour-apply[hidden] {
+    display: none;
+  }
+
+  .tour-next {
+    background: var(--accent);
+    color: #041015;
+    font-weight: 600;
+  }
+
+  :global([data-theme='light']) .tour-next {
+    color: #fff;
+  }
+
+  /* 工具栏重新开始高亮 */
+  .xp .toolbar .tour-trigger {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    color: var(--accent-ink);
+  }
+
+  /* 3D 场景中的脉冲标注点 */
+  .xp .pins :global(.pin-marker) {
+    gap: 8px;
+    padding: 4px 11px 4px 7px;
+    border-color: var(--accent);
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 600;
+    box-shadow: 0 0 24px var(--glow);
+    animation: marker-in 0.55s var(--ease) both;
+  }
+
+  .xp .pins :global(.pin-marker i) {
+    position: relative;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .xp .pins :global(.pin-marker i::after) {
+    content: '';
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    animation: marker-pulse 1.6s ease-out infinite;
+  }
+
+  .xp .pins :global(.pin-marker-risk) {
+    border-color: #e24c58;
+    box-shadow: 0 0 24px rgb(226 76 88 / 0.4);
+  }
+
+  .xp .pins :global(.pin-marker-risk i),
+  .xp .pins :global(.pin-marker-risk i::after) {
+    background: #e24c58;
+    border-color: #e24c58;
+  }
+
+  .xp .pins :global(.pin-marker-ok) {
+    border-color: #2fb67c;
+    box-shadow: 0 0 24px rgb(47 182 124 / 0.35);
+  }
+
+  .xp .pins :global(.pin-marker-ok i),
+  .xp .pins :global(.pin-marker-ok i::after) {
+    background: #2fb67c;
+    border-color: #2fb67c;
+  }
+
+  @keyframes marker-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+
+  @keyframes marker-pulse {
+    from {
+      opacity: 0.9;
+      transform: scale(0.6);
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.8);
+    }
+  }
+
+  .xp .pins :global(.pin-risk) {
+    border-color: color-mix(in srgb, #e24c58 75%, transparent);
+    box-shadow: 0 0 18px rgb(226 76 88 / 0.35);
+    color: var(--ink);
+  }
+
+  .xp .pins :global(.pin-risk span) {
+    color: #f87171;
+    font-family: var(--font-mono);
+  }
+
+  .xp .pins :global(.pin-safe) {
+    border-color: color-mix(in srgb, #2fb67c 75%, transparent);
+    box-shadow: 0 0 16px rgb(47 182 124 / 0.28);
+    color: var(--ink);
+  }
+
+  .xp .pins :global(.pin-safe span) {
+    color: #34d399;
+    font-family: var(--font-mono);
+  }
+
+  @media (max-width: 1180px) {
+    .netops-workspace,
+    .netops-xp[data-left-open='true'][data-right-open='false'] .netops-workspace,
+    .netops-xp[data-left-open='false'][data-right-open='true'] .netops-workspace,
+    .netops-xp[data-left-open='true'][data-right-open='true'] .netops-workspace {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+
+    .netops-stage {
+      order: 1;
+      height: min(64vh, 520px);
+    }
+
+    .dock {
+      height: auto;
+      opacity: 1;
+      pointer-events: auto;
+      border-width: 1px !important;
+    }
+
+    .dock-left {
+      order: 2;
+    }
+
+    .dock-right {
+      order: 3;
+    }
+
+    .edge-tab,
+    .dock-collapse,
+    .sandbox-pill {
+      display: none;
+    }
+
+    .tour {
+      bottom: 60px;
+    }
+  }
+</style>

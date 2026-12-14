@@ -24,10 +24,10 @@ const texts: Record<
 > = {
   zh: {
     title: '示例',
-    meta: 'VKG 交互示例：地理信息查询、城市数据融合与设备诊断。',
+    meta: 'VKG 交互示例：地理信息查询、城市数据融合、设备诊断与网络运维动态本体。',
     heading: '交互示例',
     description:
-      '前两个示例共用同一座虚构街区，分别聚焦空间查询与查询改写、多源融合与动态数据；第三个示例参照 Optique 项目在西门子的部署，聚焦工业设备的时序诊断。',
+      '前两个示例共用同一座虚构街区，聚焦空间查询与多源融合；第三个示例聚焦工业设备时序诊断；第四个示例展示动态本体与 Batfish 在企业双线思科网络运维中的双 Agent 实测对比。',
     open: '打开示例',
     examples: [
       {
@@ -51,14 +51,21 @@ const texts: Record<
         text: '两座电厂八台燃气轮机的秒级信号、报警事件、维修记录、调度计划与气象观测分布在八个数据源中。13 条查询演示时序规则、多源融合与实时监测；三维场景带导览，可以逐台机组、逐个传感器地查看。',
         tags: ['时序规则', 'STARQL / sigRL', 'Optique · 西门子'],
       },
+      {
+        href: '/examples/netops/',
+        shot: 'netops',
+        title: 'VKG × 网络运维与动态本体',
+        text: '五台原生思科 IOS 路由器构成的企业双线网络。通过动态本体公理识别漏设拦截的闲置备链，结合 Batfish 正常与断链双态改前验证，直观对比传统 AI Agent 与引入动态本体后的闭环差异。',
+        tags: ['动态本体', 'Batfish 仿真', '双 Agent 对比'],
+      },
     ],
   },
   en: {
     title: 'Examples',
-    meta: 'Interactive VKG examples: geospatial queries, urban data fusion and equipment diagnostics.',
+    meta: 'Interactive VKG examples: geospatial queries, urban data fusion, equipment diagnostics and dynamic ontology network operations.',
     heading: 'Interactive examples',
     description:
-      'The first two examples share the same fictional city district, focusing on spatial queries and query rewriting, and on fusing multiple sources and dynamic data. The third follows the Optique deployment at Siemens and focuses on temporal diagnostics of industrial equipment.',
+      'The first two examples share the same fictional city district for spatial queries and multi-source fusion. The third focuses on temporal diagnostics of industrial turbines, and the fourth demonstrates dynamic ontology with Batfish verification and a dual-agent comparison on a dual-link Cisco network.',
     open: 'Open the example',
     examples: [
       {
@@ -81,6 +88,13 @@ const texts: Record<
         title: 'VKG × Equipment diagnostics',
         text: 'Second-level signals, alarm events, maintenance records, dispatch plans and weather for eight gas turbines at two plants are spread over eight data sources. Thirteen queries demonstrate temporal rules, data fusion and live monitoring; the 3D scene comes with a guided tour and lets readers inspect each turbine and each sensor.',
         tags: ['Temporal rules', 'STARQL / sigRL', 'Optique · Siemens'],
+      },
+      {
+        href: '/examples/netops/',
+        shot: 'netops',
+        title: 'VKG × Network operations',
+        text: 'An enterprise dual-link network of five native Cisco IOS routers. OWL axioms automatically flag an idle backup router missing ACLs, and Batfish verifies both normal and failover states—contrasting a raw AI agent against a dynamic-ontology closed loop.',
+        tags: ['Dynamic ontology', 'Batfish', 'Dual-agent comparison'],
       },
     ],
   },
@@ -131,7 +145,7 @@ const t = texts[lang];
 
   .cards {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
   }
 

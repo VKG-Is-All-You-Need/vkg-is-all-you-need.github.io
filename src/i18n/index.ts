@@ -23,6 +23,7 @@ const TRANSLATED = new Set([
   '/examples/geo/',
   '/examples/city/',
   '/examples/turbine/',
+  '/examples/netops/',
 ]);
 
 /** 供 [...lang] 动态路由的 getStaticPaths 使用：根路径为中文，en 为英文。 */

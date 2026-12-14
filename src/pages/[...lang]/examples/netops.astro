@@ -1,0 +1,930 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import PageHeader from '../../../components/ui/PageHeader.astro';
+import SectionHeading from '../../../components/ui/SectionHeading.astro';
+import Icon from '../../../components/ui/Icon.astro';
+import NetopsExplorer from '../../../components/netops/NetopsExplorer.astro';
+import { NET_NODES, ONTOLOGY_TTL, obdaMappings } from '../../../lib/netops/network';
+import { highlight } from '../../../lib/highlight';
+import { langOf, langPaths, localize } from '../../../i18n';
+import { setLang } from '../../../i18n/runtime';
+
+export const getStaticPaths = langPaths;
+
+const lang = langOf(Astro.url.pathname);
+setLang(lang);
+
+const routers = NET_NODES.filter((n) => n.role !== 'asset');
+const assets = NET_NODES.filter((n) => n.role === 'asset');
+
+const t = {
+  zh: {
+    title: 'VKG × 网络运维与动态本体',
+    meta: '交互示例：5 台思科 IOS 路由器与 Batfish 仿真经 OWL 2 RL 动态本体统一建模，对比传统 AI Agent 与动态本体 + Batfish 的实测表现。',
+    label: '示例',
+    description:
+      '一座包含 5 台原生 Cisco IOS 路由器的双线企业网络中，外包主链路已设拦截，但平时闲置的备用链路漏设拦截。通过 VKG 动态本体与 Batfish 仿真引擎，将底层配置抽象为安全边界、核心数据资产与业务依赖链，并封装受约束的变更动作与改前双态验证，实现从黑盒盲改到白盒可审计闭环。',
+    scene: '三维交互场景',
+    footnote:
+      '场景对应 5 台原生 Cisco IOS 路由器与真实 Batfish 控制平面/ACL 仿真验证（0 解析警告，60 条原始三元组经 OWL 2 RL 推理扩展至 616 条）。点击左下角「导览」可随时重放 5 步镜头聚焦讲解，或直接在舞台内分别运行双 Agent 并应用方案到沙箱。',
+    arenaTitle: '任务案例：禁止外包商访问核心数据库，保障业务零中断',
+    arenaDescription:
+      '面向同一套 5 台思科双线网络与统一任务，直接对比「传统 AI Agent（直接修改配置）」与「引入动态本体 + Batfish + Agent」在动作执行、改前验证与输出可审计性上的真实差异。',
+    arenaRun: '运行双 Agent 实测对比',
+    arenaApply: '将动态本体方案应用到沙箱',
+    arenaReset: '重置沙箱隐患',
+    arenaStatusInit: '现网沙箱状态：闲置备链 WAN-BACKUP 漏设拦截 · 主链断线将直穿核心数据库',
+    workflowLabel: '工作链路：',
+    blackboxLabel: '返回给用户的黑盒输出（仅原始 CLI 片段）',
+    actionLabel: '动态本体推理、受控 Action 与改前双态仿真',
+    compiledLabel: '自动编译下发的标准思科隔离配置',
+    checksTitle: 'Batfish 正常态 + 主链故障切换态 3 项客观验收',
+    passTag: '通过',
+    rewriteTitle: '查询如何改写',
+    rewriteDescription:
+      '左侧为面向网络运维本体的 SPARQL 查询，右侧为经 OWL 公理展开并下推至 Batfish 协议表与 CMDB 的求值逻辑。',
+    evalLabel: 'Batfish + CMDB 求值（简化）',
+    resultLabel: '实算结论：',
+    mappingTitle: '映射与动态本体',
+    mappingDescription:
+      'OBDA 映射保留原生思科配置与 Batfish 协议表不迁移；OWL 2 RL 本体定义安全边界角色公理、核心资产类层次与跨跳业务依赖，并在行为层封装受约束的变更 Action 与仿真 Function。',
+    mappingLabel: 'OBDA 映射规则（节选）',
+    ontologyLabel: '动态本体定义（Turtle）',
+    mappingNote:
+      '当新增核心资产（如密钥库）声明为 :CriticalDataAsset 子类时，无需修改查询或脚本即可自动纳入安全边界隔离保护。',
+    dataTitle: '底层源数据（5 台思科路由器与核心资产区）',
+    dataDescription:
+      '底层物理设备与 CMDB 表中不存在“安全边界”或“跨跳业务影响”字段，这些高层语义由动态本体在查询与变更时实时推理补齐。',
+    routersCap: '思科路由器与边界策略',
+    assetsCap: '核心资产区与业务依赖',
+    rows: (n: number) => `${n} 台 / 项`,
+    pointsTitle: '为什么需要动态本体？',
+    points: [
+      [
+        'hierarchy',
+        '统一业务语义抽象',
+        '消除底层离散 IP、端口与 CLI 的语义鸿沟，对象化建模安全边界、核心资产与业务依赖链，对齐人机认知。',
+      ],
+      [
+        'sparkles',
+        '变更影响白盒可解释',
+        '替代传统 AI 仅吐出原始配置片段的黑盒模式，清晰呈现受控边界变化与业务受影响面，决策全程可审计。',
+      ],
+      [
+        'database',
+        '公理补盲与事前预验证',
+        '自动识别平时无流量的隐蔽备链与新增核心资产，结合 Batfish 在生效前完成正常态与断链切换态双态仿真护栏。',
+      ],
+    ],
+    functionsCaption: '动态本体行为层（Function / Action）与 Batfish 底层能力对应',
+    colInterface: '动态本体接口',
+    colEngine: 'Batfish 底层能力',
+    colMeaning: '语义与运维价值',
+    functions: [
+      [
+        'fn:AuditSecurityBoundaries()',
+        'bgpSessionStatus + interfaceProperties',
+        '结合 OWL 角色公理自动揪出漏设拦截的闲置备链',
+      ],
+      [
+        'fn:VerifyDualStateDiff()',
+        'fork_snapshot (N-1) + traceroute',
+        '改前仿真验证正常态与主链断线切换态，防断链穿透',
+      ],
+      [
+        'fn:TraceBusinessImpact()',
+        'differentialReachability + dependsOn+',
+        '跨跳追踪核心业务依赖链，确保门户与线上支付零中断',
+      ],
+      [
+        'act:HardenSecurityBoundary()',
+        '受控模板编译 → Cisco IOS ACL',
+        '前置本体校验 + 双态门禁通过后，自动生成标准思科隔离配置',
+      ],
+    ],
+    readingTitle: '延伸阅读',
+    reading: [
+      ['Batfish 开源网络验证引擎', '控制平面仿真与差分验证', 'https://www.batfish.org/'],
+      ['Ontop VKG 系统', 'OWL 2 QL 与 R2RML 查询改写', '/resources/#ontop'],
+      ['VKG × 设备诊断示例', '工业设备时序诊断与三维场景', '/examples/turbine/'],
+      ['VKG × 地理信息示例', '空间查询改写与四层分层视图', '/examples/geo/'],
+    ],
+  },
+  en: {
+    title: 'VKG × Network Operations & Dynamic Ontology',
+    meta: 'Interactive example: five Cisco IOS routers and Batfish verification modeled with an OWL 2 RL dynamic ontology, comparing a traditional AI Agent against Dynamic Ontology + Batfish.',
+    label: 'Examples',
+    description:
+      'In a dual-link enterprise network of five native Cisco IOS routers, the primary partner link enforces an ACL while the idle backup link is missing one. A VKG dynamic ontology paired with Batfish abstracts raw configs into security boundaries, critical assets and business chains, wrapping constrained actions and dual-state pre-change verification into an auditable closed loop.',
+    scene: 'Interactive 3D scene',
+    footnote:
+      'Backed by five native Cisco IOS configs and real Batfish control-plane / ACL verification (0 parse warnings; 60 raw triples expanded to 616 via OWL 2 RL reasoning). Click "Tour" to replay the 5-step guided camera walkthrough, or run both agents directly inside the 3D stage.',
+    arenaTitle: 'Case study: Block external partners from core databases with zero downtime',
+    arenaDescription:
+      'On the same five-router Cisco network and unified task, compare a Traditional AI Agent (direct config edits) against Dynamic Ontology + Batfish + Agent across actions, pre-change checks and auditability.',
+    arenaRun: 'Run dual-Agent benchmark',
+    arenaApply: 'Apply ontology fix to sandbox',
+    arenaReset: 'Reset sandbox risk',
+    arenaStatusInit: 'Sandbox: Idle WAN-BACKUP missing ACL · Failover exposes Core Database',
+    workflowLabel: 'Workflow: ',
+    blackboxLabel: 'Black-box output returned to user (raw CLI snippet only)',
+    actionLabel: 'Dynamic ontology reasoning, constrained Action & dual-state simulation',
+    compiledLabel: 'Auto-compiled Cisco IOS isolation config',
+    checksTitle: 'Batfish normal + failover 3-point objective verification',
+    passTag: 'PASS',
+    rewriteTitle: 'How queries are rewritten',
+    rewriteDescription:
+      'On the left is the SPARQL query over the network ontology; on the right is the rewritten evaluation pushed down to Batfish tables and CMDB.',
+    evalLabel: 'Batfish + CMDB evaluation (simplified)',
+    resultLabel: 'Verified result: ',
+    mappingTitle: 'Mappings and dynamic ontology',
+    mappingDescription:
+      'OBDA mappings keep native Cisco configs and Batfish tables in place. The OWL 2 RL ontology defines security boundary axioms, critical asset hierarchies and transitive business dependencies, plus constrained Actions and Functions.',
+    mappingLabel: 'OBDA mappings (excerpt)',
+    ontologyLabel: 'Dynamic ontology (Turtle)',
+    mappingNote:
+      'Adding a new critical asset subclass under :CriticalDataAsset automatically inherits full boundary protection with zero code changes.',
+    dataTitle: 'Source data (5 Cisco routers & core assets)',
+    dataDescription:
+      'Neither the configs nor CMDB store a "SecurityBoundary" or transitive business impact column; the dynamic ontology derives them on demand.',
+    routersCap: 'Cisco IOS routers & boundary policies',
+    assetsCap: 'Core assets & business dependencies',
+    rows: (n: number) => `${n} items`,
+    pointsTitle: 'Why dynamic ontology?',
+    points: [
+      [
+        'hierarchy',
+        'Unified business semantic layer',
+        'Bridges the gap between raw IPs/CLIs and domain objects — modeling security boundaries, critical assets and business chains.',
+      ],
+      [
+        'sparkles',
+        'White-box, auditable impact',
+        'Replaces opaque CLI snippets with clear boundary and business impact verdicts that leaders and operators can audit at a glance.',
+      ],
+      [
+        'database',
+        'Axiom blind-spot detection & pre-change guardrails',
+        'Automatically catches idle unguarded backup links and verifies both normal and N-1 failover states via Batfish before deployment.',
+      ],
+    ],
+    functionsCaption: 'Dynamic ontology Functions / Actions mapped to Batfish capabilities',
+    colInterface: 'Ontology interface',
+    colEngine: 'Batfish engine',
+    colMeaning: 'Operational value',
+    functions: [
+      [
+        'fn:AuditSecurityBoundaries()',
+        'bgpSessionStatus + interfaceProperties',
+        'Uses OWL axioms to catch idle unguarded backup boundaries',
+      ],
+      [
+        'fn:VerifyDualStateDiff()',
+        'fork_snapshot (N-1) + traceroute',
+        'Simulates normal and link-failure states before deployment',
+      ],
+      [
+        'fn:TraceBusinessImpact()',
+        'differentialReachability + dependsOn+',
+        'Traces multi-hop business chains to ensure zero downtime',
+      ],
+      [
+        'act:HardenSecurityBoundary()',
+        'Constrained compiler → Cisco IOS ACL',
+        'Compiles verified Cisco isolation configs only after guardrails pass',
+      ],
+    ],
+    readingTitle: 'Further reading',
+    reading: [
+      [
+        'Batfish network verification engine',
+        'Control-plane simulation & diff',
+        'https://www.batfish.org/',
+      ],
+      ['Ontop VKG system', 'OWL 2 QL & R2RML query rewriting', '/resources/#ontop'],
+      [
+        'VKG × Equipment diagnostics',
+        'Industrial temporal diagnostics in 3D',
+        '/examples/turbine/',
+      ],
+      ['VKG × Geospatial', 'Spatial rewriting & 4-layer view', '/examples/geo/'],
+    ],
+  },
+}[lang];
+
+const reading = t.reading.map(([title, meta, href]) => ({
+  title,
+  meta,
+  href: localize(href, lang),
+  external: href.startsWith('http'),
+}));
+---
+
+<BaseLayout title={t.title} description={t.meta}>
+  <PageHeader label={t.label} title={t.title} description={t.description} art="hero-city" />
+
+  <section class="explorer-wide" aria-label={t.scene}>
+    <NetopsExplorer />
+    <p class="footnote">{t.footnote}</p>
+  </section>
+
+  <!-- ==================== MAPPING & ONTOLOGY ==================== -->
+  <section class="section section-rule" aria-labelledby="mapping-title">
+    <div class="container">
+      <SectionHeading
+        id="mapping-title"
+        title={t.mappingTitle}
+        description={t.mappingDescription}
+      />
+      <div class="mapping-grid" data-reveal>
+        <div class="codebox">
+          <p class="codebox-label">{t.mappingLabel}</p>
+          <pre set:html={`<code>${highlight(obdaMappings())}</code>`} />
+        </div>
+        <div class="mapping-side">
+          <div class="codebox">
+            <p class="codebox-label">{t.ontologyLabel}</p>
+            <pre set:html={`<code>${highlight(ONTOLOGY_TTL)}</code>`} />
+          </div>
+          <p class="note">{t.mappingNote}</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SOURCE DATA TABLES ==================== -->
+  <section class="section section-rule" aria-labelledby="data-title">
+    <div class="container">
+      <SectionHeading id="data-title" title={t.dataTitle} description={t.dataDescription} />
+      <div class="tables" data-reveal>
+        <figure class="table-card">
+          <figcaption>
+            {t.routersCap} <span>{t.rows(routers.length)}</span>
+          </figcaption>
+          <table>
+            <thead>
+              <tr>
+                <th>hostname</th>
+                <th>raw_class</th>
+                <th>inferred_class</th>
+                <th>status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {routers.map((r) => (
+                <tr>
+                  <td>
+                    <b>{r.name}</b>
+                  </td>
+                  <td class="wkt">{r.rawClass}</td>
+                  <td class="wkt">{r.inferredClass ?? '—'}</td>
+                  <td>{lang === 'zh' ? r.detailZh : r.detailEn}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </figure>
+        <figure class="table-card">
+          <figcaption>
+            {t.assetsCap} <span>{t.rows(assets.length)}</span>
+          </figcaption>
+          <table>
+            <thead>
+              <tr>
+                <th>asset</th>
+                <th>endpoint</th>
+                <th>inferred_class</th>
+                <th>policy</th>
+              </tr>
+            </thead>
+            <tbody>
+              {assets.map((a) => (
+                <tr>
+                  <td>
+                    <b>{a.name}</b>
+                  </td>
+                  <td class="wkt">{a.ip}</td>
+                  <td class="wkt">{a.inferredClass ?? a.rawClass}</td>
+                  <td>{lang === 'zh' ? a.detailZh : a.detailEn}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== KEY POINTS & FUNCTIONS TABLE ==================== -->
+  <section class="section section-rule" aria-labelledby="points-title">
+    <div class="container">
+      <SectionHeading id="points-title" title={t.pointsTitle} />
+      <ul class="points" role="list">
+        {t.points.map(([icon, title, text], i) => (
+          <li
+            class="point spotlight"
+            data-reveal
+            style={i ? `--reveal-delay:${i * 90}ms` : undefined}
+          >
+            <span class="point-icon">
+              <Icon name={icon as 'database' | 'sparkles' | 'hierarchy'} size={20} />
+            </span>
+            <h3>{title}</h3>
+            <p>{text}</p>
+          </li>
+        ))}
+      </ul>
+
+      <figure class="functions" data-reveal>
+        <figcaption>{t.functionsCaption}</figcaption>
+        <table>
+          <thead>
+            <tr>
+              <th>{t.colInterface}</th>
+              <th>{t.colEngine}</th>
+              <th>{t.colMeaning}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {t.functions.map(([iface, engine, meaning]) => (
+              <tr>
+                <td>
+                  <code>{iface}</code>
+                </td>
+                <td>
+                  <code>{engine}</code>
+                </td>
+                <td>{meaning}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section section-rule" aria-labelledby="reading-title">
+    <div class="container">
+      <SectionHeading id="reading-title" title={t.readingTitle} />
+      <ul class="reading" role="list" data-reveal>
+        {reading.map((item) => (
+          <li>
+            <a
+              href={item.href}
+              target={item.external ? '_blank' : undefined}
+              rel={item.external ? 'noopener' : undefined}
+            >
+              <span class="reading-title">{item.title}</span>
+              <span class="reading-meta">{item.meta}</span>
+              <Icon name={item.external ? 'arrow-up-right' : 'arrow-right'} size={16} />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .explorer-wide {
+    width: min(1720px, calc(100% - 32px));
+    margin-inline: auto;
+  }
+
+  .footnote {
+    margin-top: 14px;
+    font-size: 13px;
+    color: var(--faint);
+  }
+
+  /* ── 双 Agent 对比区（匹配全站 tokens.css 深浅双主题） ── */
+  .arena-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 18px;
+  }
+
+  .arena-head :global(.section-heading) {
+    margin-bottom: 0;
+  }
+
+  .arena-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .arena-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 15px;
+    border-radius: 10px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink-2);
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      border-color 0.2s,
+      background-color 0.2s,
+      transform 0.15s;
+  }
+
+  .arena-btn:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: var(--surface-2);
+    transform: translateY(-1px);
+  }
+
+  .arena-btn:disabled {
+    opacity: 0.65;
+    cursor: default;
+  }
+
+  .arena-btn-primary {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+
+  .arena-btn-ok {
+    border-color: rgb(47 182 124 / 0.45);
+    color: #2fb67c;
+  }
+
+  .sandbox-banner {
+    margin: 0 0 18px;
+    padding: 11px 16px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    border-left: 3px solid #e24c58;
+    background: var(--surface);
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .sandbox-banner[data-state='ok'] {
+    border-left-color: #2fb67c;
+  }
+
+  .arena-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    align-items: start;
+    transition: opacity 0.25s;
+  }
+
+  .arena-grid.is-running {
+    opacity: 0.5;
+  }
+
+  .arena-card {
+    min-width: 0;
+    padding: 22px;
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .arena-card-risk {
+    border-top: 2px solid #e24c58;
+  }
+
+  .arena-card-ok {
+    border-top: 2px solid var(--accent);
+  }
+
+  .arena-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .arena-card-head h3 {
+    font-size: 17px;
+    font-weight: 700;
+  }
+
+  .title-risk {
+    color: #e24c58;
+  }
+
+  :global([data-theme='light']) .title-risk {
+    color: #b91c1c;
+  }
+
+  .title-ok {
+    color: var(--accent-ink);
+  }
+
+  .score-pill {
+    padding: 3px 11px;
+    border-radius: 999px;
+    font: 600 12px var(--font-mono);
+  }
+
+  .score-risk {
+    background: rgb(226 76 88 / 0.14);
+    border: 1px solid rgb(226 76 88 / 0.35);
+    color: #f06e78;
+  }
+
+  :global([data-theme='light']) .score-risk {
+    color: #b91c1c;
+  }
+
+  .score-ok {
+    background: rgb(47 182 124 / 0.14);
+    border: 1px solid rgb(47 182 124 / 0.38);
+    color: #36c989;
+  }
+
+  :global([data-theme='light']) .score-ok {
+    color: #15803d;
+  }
+
+  .verdict-box {
+    padding: 13px 15px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    font-size: 13.5px;
+    line-height: 1.7;
+  }
+
+  .verdict-box p + p {
+    margin-top: 6px;
+  }
+
+  .verdict-risk {
+    border-left: 3px solid #e24c58;
+  }
+
+  .verdict-ok {
+    border-left: 3px solid #2fb67c;
+  }
+
+  .accent-risk {
+    color: #f06e78;
+  }
+
+  :global([data-theme='light']) .accent-risk {
+    color: #c00000;
+  }
+
+  .accent-ok {
+    color: #36c989;
+  }
+
+  :global([data-theme='light']) .accent-ok {
+    color: #15803d;
+  }
+
+  .arena-flow {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  .checks-block {
+    margin-top: 2px;
+  }
+
+  .checks-label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .checks-list {
+    display: grid;
+    gap: 8px;
+  }
+
+  .checks-list li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    font-size: 13px;
+  }
+
+  .checks-list li.chk-fail {
+    border-color: rgb(226 76 88 / 0.38);
+  }
+
+  .checks-list li.chk-fail span {
+    color: #f06e78;
+    font-weight: 600;
+  }
+
+  :global([data-theme='light']) .checks-list li.chk-fail span {
+    color: #b91c1c;
+  }
+
+  .tag-ok,
+  .tag-fail {
+    flex: none;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+
+  .tag-ok {
+    background: rgb(47 182 124 / 0.14);
+    color: #36c989;
+  }
+
+  :global([data-theme='light']) .tag-ok {
+    color: #15803d;
+  }
+
+  .tag-fail {
+    background: rgb(226 76 88 / 0.16);
+    color: #f06e78;
+  }
+
+  :global([data-theme='light']) .tag-fail {
+    color: #b91c1c;
+  }
+
+  /* ── 与 geo.astro 完全一致的代码窗、改写对照、映射、源数据与要点样式 ── */
+  .codebox {
+    min-width: 0;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: var(--code-bg);
+    overflow: hidden;
+  }
+
+  .codebox-label {
+    padding: 9px 16px;
+    border-bottom: 1px solid rgb(255 255 255 / 0.07);
+    font: 12px var(--font-mono);
+    color: var(--code-faint);
+  }
+
+  .codebox pre {
+    margin: 0;
+    padding: 15px 16px;
+    font: 12.5px/1.75 var(--font-mono);
+    color: var(--code-ink);
+    overflow-x: auto;
+  }
+
+  .codebox :global(.k) {
+    color: var(--code-kw);
+  }
+  .codebox :global(.v) {
+    color: var(--code-var);
+  }
+  .codebox :global(.s) {
+    color: var(--code-str);
+  }
+  .codebox :global(.f) {
+    color: #f29fb8;
+  }
+  .codebox :global(.c) {
+    color: var(--code-faint);
+  }
+
+  .rewrite + .rewrite {
+    margin-top: 44px;
+  }
+
+  .rewrite-head {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  .rewrite-index {
+    font: 500 14px/1.9 var(--font-mono);
+    color: var(--accent-ink);
+  }
+
+  .rewrite-head h3 {
+    font-size: 20px;
+    font-weight: 700;
+  }
+  .rewrite-head p {
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 15px;
+  }
+
+  .rewrite-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+  }
+
+  .rewrite-grid .codebox {
+    align-self: stretch;
+  }
+
+  .rewrite-arrow {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--accent-ink);
+  }
+
+  .rewrite-result {
+    margin-top: 14px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .mapping-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  .mapping-side {
+    display: grid;
+    gap: 12px;
+  }
+  .note {
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .tables {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .table-card {
+    margin: 0;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    overflow-x: auto;
+  }
+
+  figcaption {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+    font: 600 13px var(--font-mono);
+  }
+
+  figcaption span {
+    font: 400 12px var(--font-sans);
+    color: var(--faint);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+  }
+
+  th {
+    padding: 8px 16px;
+    text-align: left;
+    font: 400 12px var(--font-mono);
+    color: var(--faint);
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+
+  td {
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  .wkt {
+    font: 12px var(--font-mono);
+    color: var(--muted);
+  }
+
+  .points {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .point {
+    padding: 26px;
+  }
+
+  .point-icon {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-bottom: 18px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--accent-ink);
+  }
+
+  .point h3 {
+    font-size: 18px;
+    font-weight: 650;
+  }
+  .point p {
+    margin-top: 8px;
+    font-size: 15px;
+    color: var(--muted);
+  }
+
+  .functions {
+    margin: 32px 0 0;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    overflow-x: auto;
+  }
+
+  .functions figcaption {
+    font: 600 14px var(--font-sans);
+  }
+
+  .reading {
+    display: grid;
+    border-top: 1px solid var(--line);
+  }
+
+  .reading a {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 4px;
+    border-bottom: 1px solid var(--line);
+    transition: color 0.2s;
+  }
+
+  .reading a:hover {
+    color: var(--accent-ink);
+  }
+  .reading-title {
+    font-weight: 600;
+  }
+  .reading-meta {
+    margin-left: auto;
+    font-size: 13px;
+    color: var(--faint);
+  }
+  .reading a :global(svg) {
+    flex: none;
+    color: var(--faint);
+    transition: transform 0.3s var(--ease);
+  }
+  .reading a:hover :global(svg) {
+    color: var(--accent-ink);
+    transform: translateX(3px);
+  }
+
+  @media (max-width: 960px) {
+    .arena-grid,
+    .rewrite-grid,
+    .mapping-grid,
+    .tables,
+    .points {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .rewrite-arrow {
+      justify-self: center;
+      rotate: 90deg;
+    }
+  }
+</style>
