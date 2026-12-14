@@ -208,36 +208,38 @@ export function createNetopsScene(
     g.add(body);
     pickables.push(body);
 
-    // 荧光轮廓描边（黑夜模式下清晰勾勒每台路由器与核心资产机柜）
+    // 柔和轮廓描边（黑夜模式下清晰辨识器件轮廓，不过曝）
     const edgeMat = new THREE.LineBasicMaterial({
       color: glowColor.clone(),
       transparent: true,
-      opacity: currentMode === 'night' ? 0.92 : 0.45,
+      opacity: currentMode === 'night' ? 0.58 : 0.32,
     });
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), edgeMat);
     edges.position.copy(body.position);
-    edges.scale.setScalar(1.012);
+    edges.scale.setScalar(1.01);
     g.add(edges);
 
-    // 顶部与正面高亮度荧光 LED 灯带（触发泛光效果）
+    // 克制的面板状态灯条
     const ledMat = new THREE.MeshStandardMaterial({
       color: glowColor.clone(),
       emissive: glowColor.clone(),
-      emissiveIntensity: currentMode === 'night' ? 1.55 : 0.9,
-      roughness: 0.18,
+      emissiveIntensity: currentMode === 'night' ? 0.72 : 0.52,
+      roughness: 0.28,
     });
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(w - 12, 3.6, 4.2), ledMat);
-    strip.position.set(0, h - 4, d / 2 + 0.8);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(w - 16, 2.8, 3.2), ledMat);
+    strip.position.set(0, h - 4, d / 2 + 0.6);
     g.add(strip);
 
-    const topStrip = new THREE.Mesh(new THREE.BoxGeometry(w - 16, 2.2, 4.2), ledMat);
-    topStrip.position.set(0, h + 2.6, 0);
-    g.add(topStrip);
-
     if (isAsset) {
+      const slotMat = new THREE.MeshStandardMaterial({
+        color: 0x26384a,
+        emissive: glowColor.clone(),
+        emissiveIntensity: 0.16,
+        roughness: 0.6,
+      });
       for (let slot = 0; slot < 3; slot++) {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(w - 16, 4.0, 1.8), ledMat);
-        bar.position.set(0, 13 + slot * 13, d / 2 + 0.7);
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(w - 18, 3.4, 1.5), slotMat);
+        bar.position.set(0, 13 + slot * 13, d / 2 + 0.6);
         g.add(bar);
       }
     }
@@ -523,22 +525,22 @@ export function createNetopsScene(
       vis.bodyMat.color.copy(base);
       vis.bodyMat.emissive.copy(hit?.risk ? CRIMSON : hit ? ACCENT : isNight ? glow : base);
       vis.bodyMat.emissiveIntensity = isSelected
-        ? 0.65
+        ? 0.42
         : hit
-          ? 0.48
+          ? 0.3
           : isBackup
-            ? 0.44
+            ? 0.3
             : isNight
-              ? 0.28
-              : 0.08;
+              ? 0.14
+              : 0.06;
       vis.edgeMat.color.copy(isSelected ? AMBER : hit?.risk ? CRIMSON : glow);
-      vis.edgeMat.opacity = isNight ? (isSelected || hit ? 1.0 : 0.88) : isSelected ? 0.9 : 0.42;
+      vis.edgeMat.opacity = isNight ? (isSelected || hit ? 0.8 : 0.54) : isSelected ? 0.78 : 0.32;
       vis.ledMat.color.copy(glow);
       vis.ledMat.emissive.copy(glow);
-      vis.ledMat.emissiveIntensity = isNight ? 1.6 : 0.85;
+      vis.ledMat.emissiveIntensity = isNight ? 0.72 : 0.52;
 
       vis.ringMat.color.copy(hit?.risk ? CRIMSON : isSelected ? AMBER : glow);
-      vis.ringMat.opacity = isSelected ? 0.95 : hit ? 0.75 : isNight ? 0.26 : 0.0;
+      vis.ringMat.opacity = isSelected ? 0.88 : hit ? 0.65 : isNight ? 0.14 : 0.0;
 
       const pinClass = hit?.risk
         ? 'pin-risk'
@@ -632,7 +634,7 @@ export function createNetopsScene(
     stage.sun.color.setHex(p.sun);
     stage.sun.intensity = p.sunIntensity;
     stage.renderer.toneMappingExposure = p.exposure;
-    stage.bloom.strength = mode === 'night' ? Math.max(p.bloom, 0.72) : p.bloom;
+    stage.bloom.strength = mode === 'night' ? Math.min(p.bloom, 0.35) : p.bloom;
     floorMat.color.setHex(mode === 'day' ? 0xdbe2e6 : 0x101824);
     for (const pm of planeMats) pm.opacity = mode === 'day' ? 0.11 : 0.14;
     syncVisualState();
