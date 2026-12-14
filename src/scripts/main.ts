@@ -16,3 +16,4 @@ import './timeline';
 import './geo';
 import './city';
 import './turbine';
+import './netops';
