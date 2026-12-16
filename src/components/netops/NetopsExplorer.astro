@@ -12,7 +12,7 @@ const arena = getDualAgentComparison();
 const t = {
   zh: {
     stepsLabel: '双 Agent 演示流程',
-    steps: ['任务与隐患', '传统 AI Agent', '动态本体 + Batfish', '应用到沙箱'],
+    steps: ['事故与隐患', '传统 Agent 输入/盲改', '本体+Batfish 输入/推演', '应用安全方案'],
     controls: '场景控制',
     restartBtn: '重新开始',
     docksHide: '收起两侧',
@@ -26,24 +26,26 @@ const t = {
     rotate: '自动旋转',
     reset: '复位视角',
     fullscreen: '全屏',
-    plan: '企业双线网络拓扑平面图，点击可选择节点',
+    plan: '11 台思科骨干/DNS 路由器与 3 大平面拓扑图，点击可选择节点',
     planCaption: '拓扑图',
-    sandboxRisk: '沙箱状态：WAN-BACKUP 漏设拦截 · 断链直穿核心库',
+    sandboxRisk: '沙箱状态：待执行骨干网容量维护（存在全网级联断网风险）',
     tradLabel: '对照方案 · 无本体',
     tradPending: '待运行',
     tradRun: '运行传统 AI Agent',
-    tradEmpty:
-      '点击上方按钮运行传统 AI Agent，查看其直接读取思科配置后的黑盒输出与 Batfish 验收结果。',
-    tradCliLabel: '返回给用户的黑盒输出（仅原始 CLI）',
+    tradInputTitle: '输入给传统 Agent（零散原始 .cfg 文本）',
+    tradOutputEmpty:
+      '点击「下一步」或上方按钮执行传统 AI Agent，观察其仅凭原始文本直接下发批量断链命令引发的全球断网雪崩。',
+    tradCliLabel: '传统 Agent 输出（黑盒批量断链 CLI）',
     ontoLabel: '动态本体方案 · VKG + Batfish',
     ontoPending: '待运行',
     ontoRun: '运行动态本体 Agent',
-    ontoApply: '应用方案到沙箱',
-    ontoEmpty:
-      '点击运行动态本体 Agent，观察 OWL 公理如何识别闲置备链并经 Batfish 双态仿真验证（3/3 通过）。',
-    ontoActionLabel: 'OWL 推理、受控 Action 与双态验证',
-    ontoCliLabel: '自动编译下发的思科配置',
-    checksTitle: 'Batfish 双态验收（3 项）',
+    ontoApply: '应用安全方案到沙箱',
+    ontoInputTitle: '经 Batfish + 动态本体处理后的输入（语义图谱）',
+    ontoOutputEmpty:
+      '点击「下一步」或上方按钮执行动态本体 Agent，观察门禁如何拦截批量断链并生成安全分阶段单链维护方案（3/3 通过）。',
+    ontoActionLabel: '改前门禁拦截、受控 Action 与 Batfish 差分',
+    ontoCliLabel: '自动编译的安全单链排空配置（仅 BACKBONE-A）',
+    checksTitle: 'Batfish 改前级联验收（3 项）',
     passTag: '通过',
     tourSkip: '跳过导览',
     tourPrev: '上一步',
@@ -52,7 +54,7 @@ const t = {
   },
   en: {
     stepsLabel: 'Dual-Agent demo workflow',
-    steps: ['Task & Risk', 'Traditional Agent', 'Dynamic Ontology', 'Apply to Sandbox'],
+    steps: ['Incident & Risk', 'Traditional In/Out', 'Ontology+Batfish In/Out', 'Apply Safe Plan'],
     controls: 'Scene controls',
     restartBtn: 'Restart tour',
     docksHide: 'Hide panels',
@@ -66,24 +68,26 @@ const t = {
     rotate: 'Auto-rotate',
     reset: 'Reset view',
     fullscreen: 'Full screen',
-    plan: 'Enterprise dual-link topology plan; click to select a node',
+    plan: '11 Cisco routers & 3 planes topology plan; click to select a node',
     planCaption: 'Topology',
-    sandboxRisk: 'Sandbox: WAN-BACKUP missing ACL · Failover exposes Core DB',
+    sandboxRisk: 'Sandbox: Pending backbone maintenance (cascading outage risk)',
     tradLabel: 'Baseline · No ontology',
     tradPending: 'Ready',
     tradRun: 'Run Traditional Agent',
-    tradEmpty:
-      'Run the traditional AI Agent to see its raw CLI black-box output and Batfish dual-state audit.',
-    tradCliLabel: 'Black-box output returned to user (raw CLI only)',
+    tradInputTitle: 'Input to Traditional Agent (Raw fragmented .cfg)',
+    tradOutputEmpty:
+      'Click "Next" or Run above to execute the Traditional AI Agent and see how bulk shutdown triggers a global BGP/DNS cascade.',
+    tradCliLabel: 'Traditional Agent output (black-box bulk CLI)',
     ontoLabel: 'Dynamic Ontology · VKG + Batfish',
     ontoPending: 'Ready',
     ontoRun: 'Run Ontology Agent',
-    ontoApply: 'Apply fix to sandbox',
-    ontoEmpty:
-      'Run the Dynamic Ontology Agent to see OWL boundary reasoning and Batfish dual-state verification (3/3).',
-    ontoActionLabel: 'OWL inference, constrained Action & verification',
-    ontoCliLabel: 'Compiled Cisco IOS config',
-    checksTitle: 'Batfish dual-state checks (3)',
+    ontoApply: 'Apply safe plan to sandbox',
+    ontoInputTitle: 'Preprocessed Input (Batfish + Dynamic Ontology)',
+    ontoOutputEmpty:
+      'Click "Next" or Run above to watch the guardrail block bulk shutdown and compile a safe staged single-link drain (3/3 PASS).',
+    ontoActionLabel: 'Guardrail block, constrained Action & Batfish diff',
+    ontoCliLabel: 'Compiled safe graceful-drain CLI (BACKBONE-A only)',
+    checksTitle: 'Batfish cascade checks (3)',
     passTag: 'PASS',
     tourSkip: 'Skip tour',
     tourPrev: 'Back',
@@ -101,9 +105,9 @@ const t = {
   data-right-open="false"
 >
   <div class="netops-workspace" data-netops-workspace>
-    <!-- ==================== 左侧独立停靠栏（图外左侧，不遮挡三维图，可随时收起） ==================== -->
+    <!-- ==================== 左侧独立停靠栏（图外左侧，展示输入 + 盲改输出） ==================== -->
     <aside class="dock dock-left" data-dock="left" aria-label={arena.traditional.title}>
-      <div class="dock-inner">
+      <div class="dock-inner" data-left-scroll>
         <div class="dock-topbar">
           <p class="panel-label">{t.tradLabel}</p>
           <button
@@ -131,10 +135,22 @@ const t = {
           </button>
         </div>
 
+        <!-- ① 给传统 AI Agent 的原始输入展示区 -->
+        <section class="io-card io-card-raw" data-trad-input-card>
+          <div class="io-head">
+            <span class="io-step-tag tag-raw">INPUT</span>
+            <p class="io-title">{t.tradInputTitle}</p>
+          </div>
+          <p class="io-meta">{arena.traditional.inputMeta}</p>
+          <pre><code>{arena.traditional.rawInput}</code></pre>
+          <p class="io-note io-note-risk">{arena.traditional.inputFlaw}</p>
+        </section>
+
         <p class="agent-empty" data-trad-empty>
-          {t.tradEmpty}
+          {t.tradOutputEmpty}
         </p>
 
+        <!-- ② 传统 AI Agent 执行后的输出与 Batfish 验收 -->
         <div class="agent-body" data-trad-body hidden>
           <div class="verdict verdict-risk">
             {arena.traditional.problems.map((p) => (
@@ -172,7 +188,6 @@ const t = {
         <div class="pins" data-netops-pins aria-hidden="true"></div>
         <p class="status" data-netops-status role="status"></p>
 
-        <!-- 左右折叠时的边缘快捷展开按钮 -->
         <button
           type="button"
           class="edge-tab edge-tab-left"
@@ -190,7 +205,6 @@ const t = {
           <span>‹ {t.expandRight}</span>
         </button>
 
-        <!-- 顶部交互流程条（可点击直接切换步骤） -->
         <ol class="steps netops-steps" aria-label={t.stepsLabel}>
           {t.steps.map((step, i) => (
             <li>
@@ -202,13 +216,11 @@ const t = {
           ))}
         </ol>
 
-        <!-- 顶部沙箱实时状态徽章 -->
         <p class="sandbox-pill" data-sandbox-pill data-state="risk" aria-live="polite">
           <i aria-hidden="true"></i>
           <span data-sandbox-text>{t.sandboxRisk}</span>
         </p>
 
-        <!-- 底部导览卡片（参照 /examples/city/） -->
         <section class="tour" data-tour hidden aria-live="polite">
           <div class="tour-progress" aria-hidden="true">
             <span data-tour-bar></span>
@@ -233,7 +245,6 @@ const t = {
           </div>
         </section>
 
-        <!-- 底部控制工具栏 -->
         <div class="toolbar" role="group" aria-label={t.controls}>
           <button type="button" class="tour-trigger" data-netops-restart>
             <Icon name="sparkles" size={15} />
@@ -246,11 +257,6 @@ const t = {
           <button type="button" data-netops-view aria-pressed="false">
             <Icon name="layers" size={16} />
             <span data-label>{t.topology}</span>
-          </button>
-          <button type="button" data-netops-mode data-geo-mode aria-pressed="true">
-            <Icon name="moon" size={16} class="when-night" />
-            <Icon name="sun" size={16} class="when-day" />
-            <span data-label>{t.night}</span>
           </button>
           <button type="button" data-netops-rotate data-geo-rotate aria-pressed="false">
             <Icon name="rotate" size={16} />
@@ -273,19 +279,18 @@ const t = {
           </button>
         </div>
 
-        <!-- 右下角小巧 2D 拓扑平面图 -->
         <figure class="planbox netops-planbox">
           <canvas data-netops-plan data-geo-plan role="img" aria-label={t.plan}></canvas>
           <figcaption>
-            {t.planCaption} <span>5 IOS</span>
+            {t.planCaption} <span>11 IOS</span>
           </figcaption>
         </figure>
       </div>
     </div>
 
-    <!-- ==================== 右侧独立停靠栏（图外右侧，不遮挡三维图，可随时收起） ==================== -->
+    <!-- ==================== 右侧独立停靠栏（图外右侧，展示 Batfish+本体处理后输入 + 安全输出） ==================== -->
     <aside class="dock dock-right" data-dock="right" aria-label={arena.ontology.title}>
-      <div class="dock-inner">
+      <div class="dock-inner" data-right-scroll>
         <div class="dock-topbar">
           <p class="panel-label">{t.ontoLabel}</p>
           <button
@@ -299,7 +304,6 @@ const t = {
           </button>
         </div>
 
-        <!-- 常规视图：动态本体 Agent -->
         <div class="agent-pane" data-onto-pane>
           <div class="agent-head">
             <h3 class="agent-title title-ok">{arena.ontology.title}</h3>
@@ -319,10 +323,22 @@ const t = {
             </button>
           </div>
 
+          <!-- ① 经 Batfish + 动态本体处理后的结构化输入展示区 -->
+          <section class="io-card io-card-onto" data-onto-input-card>
+            <div class="io-head">
+              <span class="io-step-tag tag-onto">VKG + BATFISH</span>
+              <p class="io-title">{t.ontoInputTitle}</p>
+            </div>
+            <p class="io-meta">{arena.ontology.inputMeta}</p>
+            <pre><code>{arena.ontology.processedInput}</code></pre>
+            <p class="io-note io-note-ok">{arena.ontology.inputStrength}</p>
+          </section>
+
           <p class="agent-empty" data-onto-empty>
-            {t.ontoEmpty}
+            {t.ontoOutputEmpty}
           </p>
 
+          <!-- ② 动态本体 Agent 执行后的门禁拦截、白盒输出与 Batfish 验收 -->
           <div class="agent-body" data-onto-body hidden>
             <div class="verdict verdict-ok">
               {arena.ontology.advantages.map((a) => (
@@ -358,7 +374,6 @@ const t = {
           </div>
         </div>
 
-        <!-- 点击 3D 路由器/资产时展示的四层节点检查器 -->
         <div class="node-inspector" data-netops-info hidden aria-live="polite"></div>
       </div>
     </aside>
@@ -366,64 +381,63 @@ const t = {
 </div>
 
 <style>
-  /* ── 三栏外置停靠工作区：左右对比栏完全在三维图外侧，绝不遮挡画面，且可独立收起/展开 ── */
   .netops-workspace {
     display: grid;
     grid-template-columns: 0px minmax(0, 1fr) 0px;
     gap: 0;
     align-items: stretch;
-    transition:
-      grid-template-columns 0.32s var(--ease),
-      gap 0.32s var(--ease);
   }
 
   .netops-xp[data-left-open='true'][data-right-open='false'] .netops-workspace {
-    grid-template-columns: 320px minmax(0, 1fr) 0px;
+    grid-template-columns: 344px minmax(0, 1fr) 0px;
     gap: 14px;
   }
 
   .netops-xp[data-left-open='false'][data-right-open='true'] .netops-workspace {
-    grid-template-columns: 0px minmax(0, 1fr) 330px;
+    grid-template-columns: 0px minmax(0, 1fr) 354px;
     gap: 14px;
   }
 
   .netops-xp[data-left-open='true'][data-right-open='true'] .netops-workspace {
-    grid-template-columns: 316px minmax(0, 1fr) 326px;
+    grid-template-columns: 334px minmax(0, 1fr) 344px;
     gap: 14px;
   }
 
-  /* 中间三维舞台 */
   .netops-stage {
-    height: clamp(640px, 82vh, 760px);
+    height: clamp(650px, 83vh, 770px);
     min-width: 0;
   }
 
-  /* 左右外置停靠侧栏 */
   .dock {
     min-width: 0;
-    height: clamp(640px, 82vh, 760px);
+    height: clamp(650px, 83vh, 770px);
     border-radius: 20px;
     border: 1px solid var(--line);
     background: var(--surface);
     overflow: hidden;
     opacity: 0;
     pointer-events: none;
+    will-change: opacity, transform;
     transition:
-      opacity 0.24s var(--ease),
+      opacity 0.28s var(--ease),
+      transform 0.28s var(--ease),
       border-color 0.25s;
   }
 
   .dock-left {
     border-top: 2px solid color-mix(in srgb, #e24c58 78%, transparent);
+    transform: translateX(-14px);
   }
 
   .dock-right {
     border-top: 2px solid color-mix(in srgb, var(--accent) 82%, transparent);
+    transform: translateX(14px);
   }
 
   .netops-xp[data-left-open='true'] .dock-left,
   .netops-xp[data-right-open='true'] .dock-right {
     opacity: 1;
+    transform: translateX(0);
     pointer-events: auto;
   }
 
@@ -440,6 +454,11 @@ const t = {
     padding: 14px;
     overflow-y: auto;
     scrollbar-width: thin;
+  }
+
+  .dock-inner > *,
+  .agent-pane > * {
+    flex-shrink: 0;
   }
 
   .dock-topbar {
@@ -469,7 +488,99 @@ const t = {
     border-color: var(--line-strong);
   }
 
-  /* 侧栏收起时显示在三维舞台左右边缘的快捷展开标签 */
+  /* ── 输入展示卡片（突出对比「裸配置输入」vs「Batfish + 动态本体处理后输入」） ── */
+  .io-card {
+    border-radius: 12px;
+    border: 1px solid var(--line-strong);
+    background: var(--code-bg);
+    overflow: hidden;
+    transition:
+      border-color 0.25s,
+      box-shadow 0.25s;
+  }
+
+  .io-card-raw.is-focus-box {
+    border-color: color-mix(in srgb, #e24c58 80%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, #e24c58 24%, transparent);
+  }
+
+  .io-card-onto.is-focus-box {
+    border-color: color-mix(in srgb, var(--accent) 85%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 26%, transparent);
+  }
+
+  .io-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 10px 4px;
+  }
+
+  .io-step-tag {
+    flex: none;
+    padding: 1px 6px;
+    border-radius: 5px;
+    font: 700 9.5px var(--font-mono);
+    letter-spacing: 0.03em;
+  }
+
+  .tag-raw {
+    background: rgb(226 76 88 / 0.24);
+    color: #fca5a5;
+  }
+
+  .tag-onto {
+    background: rgb(73 187 221 / 0.24);
+    color: #7dd3fc;
+  }
+
+  .io-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--code-ink);
+    line-height: 1.3;
+  }
+
+  .io-meta {
+    padding: 0 10px 6px;
+    border-bottom: 1px solid color-mix(in srgb, var(--code-ink) 16%, transparent);
+    font: 500 10.5px var(--font-mono);
+    color: color-mix(in srgb, var(--code-ink) 70%, transparent);
+  }
+
+  .io-card pre {
+    margin: 0;
+    padding: 8px 10px;
+    max-height: 205px;
+    overflow: auto;
+    font: 10.5px/1.55 var(--font-mono);
+    color: var(--code-ink);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+  }
+
+  .io-note {
+    padding: 7px 10px;
+    border-top: 1px solid var(--line);
+    font-size: 11.5px;
+    line-height: 1.48;
+  }
+
+  .io-note-risk {
+    background: color-mix(in srgb, #e24c58 10%, var(--surface-2));
+    color: #fca5a5;
+  }
+
+  :global([data-theme='light']) .io-note-risk {
+    color: #b71c1c;
+  }
+
+  .io-note-ok {
+    background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
+    color: var(--accent-ink);
+  }
+
   .edge-tab {
     position: absolute;
     top: 50%;
@@ -514,7 +625,6 @@ const t = {
     pointer-events: none;
   }
 
-  /* 顶部步骤条（始终显示，支持直接点击跳转） */
   .netops-xp .netops-steps {
     display: flex !important;
     padding: 4px;
@@ -529,10 +639,11 @@ const t = {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 4px 12px 4px 6px;
+    padding: 4px 11px 4px 6px;
     border-radius: 999px;
-    font-size: 12.5px;
+    font-size: 12px;
     color: var(--muted);
+    white-space: nowrap;
     transition:
       color 0.2s,
       background-color 0.2s;
@@ -557,7 +668,6 @@ const t = {
     color: var(--ink-2);
   }
 
-  /* 顶部沙箱状态徽章 */
   .sandbox-pill {
     position: absolute;
     top: 58px;
@@ -600,7 +710,6 @@ const t = {
     box-shadow: 0 0 10px #2fb67c;
   }
 
-  /* 右下角小巧拓扑图 */
   .netops-planbox {
     width: 196px;
     padding: 7px 8px 5px;
@@ -612,7 +721,6 @@ const t = {
     aspect-ratio: 16 / 9;
   }
 
-  /* 侧栏内容样式 */
   .agent-pane {
     display: flex;
     flex-direction: column;
@@ -744,11 +852,11 @@ const t = {
   }
 
   .agent-empty {
-    padding: 12px;
+    padding: 10px 12px;
     border-radius: 10px;
     border: 1px dashed var(--line-strong);
-    font-size: 12.5px;
-    line-height: 1.65;
+    font-size: 12px;
+    line-height: 1.6;
     color: var(--muted);
   }
 
@@ -770,7 +878,7 @@ const t = {
     gap: 5px;
     padding: 9px 11px;
     border-radius: 10px;
-    font-size: 12.5px;
+    font-size: 12px;
     line-height: 1.55;
     color: var(--ink-2);
   }
@@ -819,7 +927,7 @@ const t = {
     margin: 0;
     padding: 8px 10px;
     overflow-x: auto;
-    font: 11px/1.55 var(--font-mono);
+    font: 10.5px/1.55 var(--font-mono);
     color: var(--code-ink);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -844,7 +952,7 @@ const t = {
     margin: 0;
     padding: 8px 10px;
     border-top: 1px solid var(--line);
-    font: 11px/1.55 var(--font-mono);
+    font: 10.5px/1.55 var(--font-mono);
     color: var(--code-ink);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -912,7 +1020,6 @@ const t = {
     color: #c62828;
   }
 
-  /* 节点四层检查器 */
   .node-inspector {
     display: flex;
     flex-direction: column;
@@ -988,13 +1095,12 @@ const t = {
     color: var(--accent-ink);
   }
 
-  /* 导览浮层（参照 /examples/city/） */
   .tour {
     position: absolute;
     left: 50%;
     bottom: 66px;
     z-index: 4;
-    width: min(540px, calc(100% - 32px));
+    width: min(550px, calc(100% - 32px));
     translate: -50% 0;
     padding: 15px 18px 13px;
     border-radius: 16px;
@@ -1029,7 +1135,7 @@ const t = {
 
   .tour-progress span {
     display: block;
-    width: 20%;
+    width: 14%;
     height: 100%;
     background: var(--accent);
     transition: width 0.35s var(--ease);
@@ -1042,14 +1148,14 @@ const t = {
 
   .tour-title {
     margin-top: 2px;
-    font-size: 16.5px;
+    font-size: 16px;
     font-weight: 700;
     letter-spacing: -0.01em;
   }
 
   .tour-text {
     margin-top: 6px;
-    font-size: 13.5px;
+    font-size: 13px;
     line-height: 1.65;
     color: var(--ink-2);
   }
@@ -1115,13 +1221,11 @@ const t = {
     color: #fff;
   }
 
-  /* 工具栏重新开始高亮 */
   .xp .toolbar .tour-trigger {
     border-color: color-mix(in srgb, var(--accent) 55%, transparent);
     color: var(--accent-ink);
   }
 
-  /* 3D 场景中的脉冲标注点 */
   .xp .pins :global(.pin-marker) {
     gap: 8px;
     padding: 4px 11px 4px 7px;
