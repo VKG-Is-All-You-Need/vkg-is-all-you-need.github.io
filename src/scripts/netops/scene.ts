@@ -1,15 +1,12 @@
 /**
- * “VKG × 网络运维与动态本体”示例的三维四层场景。
- * 复用全站 scripts/three/stage.ts 舞台基础设施（OrbitControls、UnrealBloomPass、Line2、昼夜切换与相机飞行）。
- *
- * 两种视图：
- * - 拓扑视图（topology）：展示底层 5 台思科 IOS 路由器与核心资产区数据中心机架及主备光纤连线。
- * - 分层视图（layers）：自下而上展开数据源（Cisco IOS / Batfish）、OBDA 映射、虚拟知识图谱与 OWL 2 本体四层，
- *   按「本体推理 → 映射改写 → Batfish 仿真 → 返回结果」逐层播放查询动画。
+ * “VKG × 网络运维与动态本体”示例的三维四层场景（2021 Facebook 全球断网 BGP/DNS 级联事故简化复现）。
+ * - 14 节点（11 台思科 IOS 路由器 + 3 大业务/运维平面），采用同一套 Kenney CC0 低多边形科幻/工业硬件 GLB 模型。
+ * - 支持拓扑视图（topology）与四层 VKG 分层视图（layers）平滑展开与 7 步导览相机聚焦。
  */
 import * as THREE from 'three';
 import type { Line2 } from 'three/addons/lines/Line2.js';
-import { NET_LINKS, NET_NODES, type NetLayerPlan } from '../../lib/netops/network';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { NET_LINKS, NET_NODES, type ModelKind, type NetLayerPlan } from '../../lib/netops/network';
 import { tr } from '../../i18n/runtime';
 import { createStage, type Pin } from '../three/stage';
 import { ACCENT, AMBER, PALETTE, type Mode } from '../three/world';
@@ -18,7 +15,15 @@ import { clamp01, easeInOut, easeOut, escapeHtml, rectOutline } from '../three/u
 export type { Mode } from '../three/world';
 export type View = 'layers' | 'topology';
 export type TourFocus =
-  'overview' | 'backup-risk' | 'trad-breach' | 'onto-layers' | 'repaired' | null;
+  | 'overview'
+  | 'cascade-risk'
+  | 'mgmt-lockout'
+  | 'trad-input'
+  | 'trad-outage'
+  | 'onto-input'
+  | 'onto-safe'
+  | 'repaired'
+  | null;
 
 export interface PlanView {
   x: number;
@@ -29,7 +34,6 @@ export interface PlanView {
 export interface NetopsSceneCallbacks {
   onSelect(id: string | null): void;
   onView(view: PlanView): void;
-  /** 分层视图中查询动画进入的阶段：0 本体推理、1 映射改写、2 Batfish 仿真、3 返回结果。 */
   onPhase(phase: number): void;
 }
 
@@ -43,6 +47,7 @@ export interface NetopsScene {
   showQuery(state: NetopsQueryState): void;
   select(id: string | null): void;
   setRepaired(repaired: boolean): void;
+  setOutage(outage: boolean): void;
   setMode(mode: Mode): void;
   setView(view: View): void;
   setAutoRotate(enabled: boolean): void;
@@ -51,25 +56,37 @@ export interface NetopsScene {
   dispose(): void;
 }
 
-const LAYER = { mapping: 135, graph: 270, ontology: 405 } as const;
-const BOARD_HALF = { w: 430, d: 230 };
+const LAYER = { mapping: 145, graph: 285, ontology: 425 } as const;
+const BOARD_HALF = { w: 495, d: 245 };
+
+const MODEL_SPEC: Record<ModelKind, { targetSize: number; rotY: number; pinY: number }> = {
+  internet: { targetSize: 66, rotY: Math.PI / 2, pinY: 78 },
+  pop: { targetSize: 64, rotY: Math.PI / 2, pinY: 74 },
+  dns: { targetSize: 68, rotY: Math.PI / 2, pinY: 78 },
+  backbone: { targetSize: 66, rotY: 0, pinY: 72 },
+  dccore: { targetSize: 76, rotY: 0, pinY: 82 },
+  webapp: { targetSize: 62, rotY: -Math.PI / 2, pinY: 72 },
+  dcdata: { targetSize: 72, rotY: -Math.PI / 2, pinY: 82 },
+  opsmgmt: { targetSize: 58, rotY: -Math.PI / 2, pinY: 68 },
+};
 
 const CLASS_POS: Record<string, [number, number]> = {
-  ':ExternalPartnerAS': [-305, -145],
-  ':NetworkDevice': [-95, -175],
-  ':SecurityBoundary': [-165, 55],
-  ':CriticalDataAsset': [120, -145],
-  ':DatabaseAsset': [305, -110],
-  ':CacheAsset': [280, 45],
-  ':Tier1CoreBusiness': [95, 155],
+  ':GlobalInternetAS': [-355, -20],
+  ':CriticalBackboneNode': [-45, -140],
+  ':AutoBGPWithdrawTrigger': [-195, 115],
+  ':CoreDataCenterGW': [165, -25],
+  ':Tier1CoreBusiness': [355, -120],
+  ':CriticalControlPlane': [355, 120],
+  ':ManagementPlane': [175, 155],
 };
 
 const STATIC_ONTOLOGY_EDGES: [string, string, boolean][] = [
-  [':ExternalPartnerAS', ':SecurityBoundary', true],
-  [':NetworkDevice', ':SecurityBoundary', false],
-  [':DatabaseAsset', ':CriticalDataAsset', false],
-  [':CacheAsset', ':CriticalDataAsset', false],
-  [':Tier1CoreBusiness', ':CacheAsset', true],
+  [':GlobalInternetAS', ':AutoBGPWithdrawTrigger', true],
+  [':CriticalBackboneNode', ':CoreDataCenterGW', false],
+  [':AutoBGPWithdrawTrigger', ':CoreDataCenterGW', true],
+  [':Tier1CoreBusiness', ':CoreDataCenterGW', false],
+  [':ManagementPlane', ':CriticalControlPlane', false],
+  [':ManagementPlane', ':AutoBGPWithdrawTrigger', true],
 ];
 
 const PHASES = [0, 0.85, 1.7, 2.5];
@@ -91,6 +108,16 @@ interface Particle {
   duration: number;
 }
 
+interface NodeVisual {
+  group: THREE.Group;
+  modelRoot: THREE.Group;
+  padMat: THREE.MeshStandardMaterial;
+  ringMat: THREE.MeshBasicMaterial;
+  modelMats: THREE.MeshStandardMaterial[];
+  baseGlow: THREE.Color;
+  pin: Pin;
+}
+
 export function createNetopsScene(
   container: HTMLElement,
   pinLayer: HTMLElement,
@@ -100,11 +127,14 @@ export function createNetopsScene(
   const stage = createStage(container, pinLayer, { reducedMotion: options.reducedMotion });
   const { scene, camera, controls, reduced } = stage;
 
+  const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
   let currentMode: Mode = options.mode;
   let currentView: View = options.view;
   let currentRepaired = options.repaired;
+  let outageActive = false;
   let selectedId: string | null = null;
   let currentQuery: NetopsQueryState | null = null;
+  let disposed = false;
 
   stage.mix = currentView === 'layers' ? 1 : 0;
   let mixTarget = stage.mix;
@@ -115,6 +145,8 @@ export function createNetopsScene(
   let particles: Particle[] = [];
 
   const nodeById = new Map(NET_NODES.map((n) => [n.id, n]));
+  const nodeDisplayName = (node: (typeof NET_NODES)[number]) =>
+    node.role === 'asset' ? tr(node.name, node.labelEn) : node.name;
 
   // ── 1. 底层物理设备平台（Data Source Layer: y = 0） ──
   const floorGroup = new THREE.Group();
@@ -127,175 +159,199 @@ export function createNetopsScene(
   floorMesh.receiveShadow = true;
   floorGroup.add(floorMesh);
 
-  const gridHelper = new THREE.GridHelper(920, 24, 0x263442, 0x16202b);
+  const gridHelper = new THREE.GridHelper(1040, 26, 0x263442, 0x16202b);
   gridHelper.position.y = 0.6;
   (gridHelper.material as THREE.Material).transparent = true;
-  (gridHelper.material as THREE.Material).opacity = 0.35;
+  (gridHelper.material as THREE.Material).opacity = 0.32;
   floorGroup.add(gridHelper);
 
-  // 逻辑分区底框（左侧外包双线区 + 右侧核心资产区）
-  const partnerZone = stage.makeLine(rectOutline(100, 72.5), 0x49bbdd, 1.2, 0.35, true);
-  partnerZone.position.set(-245, 1.5, -62);
-  const dcZone = stage.makeLine(rectOutline(100, 105), 0x49bbdd, 1.2, 0.35, true);
-  dcZone.position.set(245, 1.5, 15);
-  floorGroup.add(partnerZone, dcZone);
+  // 逻辑分区底框（边缘 DNS 区 / 核心骨干区 / 数据中心与平面区）
+  const edgeZone = stage.makeLine(rectOutline(80, 195), 0x49bbdd, 1.1, 0.28, true);
+  edgeZone.position.set(-210, 1.4, 10);
+  const backboneZone = stage.makeLine(rectOutline(80, 195), 0xf2b35e, 1.1, 0.3, true);
+  backboneZone.position.set(-10, 1.4, 10);
+  const dcZone = stage.makeLine(rectOutline(165, 195), 0x49bbdd, 1.1, 0.28, true);
+  dcZone.position.set(295, 1.4, 10);
+  floorGroup.add(edgeZone, backboneZone, dcZone);
 
-  // 3D 路由器与资产机架
+  // ── 2. 节点底座 + 异步加载统一风格 Kenney CC0 GLB 硬件模型 ──
   const pickables: THREE.Object3D[] = [];
-  const nodeVisuals = new Map<
-    string,
-    {
-      group: THREE.Group;
-      bodyMat: THREE.MeshStandardMaterial;
-      edgeMat: THREE.LineBasicMaterial;
-      ledMat: THREE.MeshStandardMaterial;
-      ringMat: THREE.MeshBasicMaterial;
-      baseColor: THREE.Color;
-      glowColor: THREE.Color;
-      pin: Pin;
-    }
-  >();
+  const nodeVisuals = new Map<string, NodeVisual>();
+  const padGeo = new THREE.CylinderGeometry(34, 38, 6, 8);
+  const ringGeo = new THREE.RingGeometry(39, 45, 32);
+  stage.markShared(padGeo);
+  stage.markShared(ringGeo);
 
   for (const node of NET_NODES) {
     const g = new THREE.Group();
     g.position.set(node.pos[0], 0, node.pos[1]);
     floorGroup.add(g);
 
-    const isAsset = node.role === 'asset';
-    const isGw = node.role === 'gateway';
-    const isCriticalAsset = node.id === 'db' || node.id === 'redis';
-    const baseColor =
-      node.role === 'backup'
-        ? currentRepaired
-          ? EMERALD.clone()
-          : CRIMSON.clone()
-        : isGw
-          ? new THREE.Color('#2d6da3')
-          : isCriticalAsset
-            ? new THREE.Color('#3b4e63')
-            : isAsset
-              ? new THREE.Color('#344c61')
-              : new THREE.Color('#3c5268');
-
-    const glowColor =
-      node.role === 'backup'
-        ? currentRepaired
-          ? EMERALD.clone()
-          : CRIMSON.clone()
-        : isCriticalAsset
-          ? AMBER.clone()
-          : isGw
+    const baseGlow =
+      node.role === 'dns'
+        ? AMBER.clone()
+        : node.id === 'opsmgmt'
+          ? CRIMSON.clone()
+          : node.role === 'dccore'
             ? new THREE.Color('#57c7ff')
             : ACCENT.clone();
 
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color: baseColor.clone(),
-      roughness: 0.4,
-      metalness: 0.32,
-      emissive: baseColor.clone(),
-      emissiveIntensity: node.role === 'backup' ? 0.42 : 0.24,
+    const padMat = new THREE.MeshStandardMaterial({
+      color: 0x253445,
+      roughness: 0.48,
+      metalness: 0.35,
+      emissive: baseGlow.clone(),
+      emissiveIntensity: 0.14,
     });
+    const pad = new THREE.Mesh(padGeo, padMat);
+    pad.position.y = 3;
+    pad.receiveShadow = true;
+    pad.castShadow = true;
+    pad.userData.nodeId = node.id;
+    g.add(pad);
+    pickables.push(pad);
 
-    const w = isAsset ? 66 : isGw ? 78 : 74;
-    const h = isAsset ? 56 : isGw ? 42 : 28;
-    const d = isAsset ? 46 : isGw ? 66 : 48;
-    const boxGeo = new THREE.BoxGeometry(w, h, d);
-    const body = new THREE.Mesh(boxGeo, bodyMat);
-    body.position.y = h / 2 + 2;
-    body.castShadow = true;
-    body.receiveShadow = true;
-    body.userData.nodeId = node.id;
-    g.add(body);
-    pickables.push(body);
-
-    // 柔和轮廓描边（黑夜模式下清晰辨识器件轮廓，不过曝）
-    const edgeMat = new THREE.LineBasicMaterial({
-      color: glowColor.clone(),
-      transparent: true,
-      opacity: currentMode === 'night' ? 0.58 : 0.32,
-    });
-    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), edgeMat);
-    edges.position.copy(body.position);
-    edges.scale.setScalar(1.01);
-    g.add(edges);
-
-    // 克制的面板状态灯条
-    const ledMat = new THREE.MeshStandardMaterial({
-      color: glowColor.clone(),
-      emissive: glowColor.clone(),
-      emissiveIntensity: currentMode === 'night' ? 0.72 : 0.52,
-      roughness: 0.28,
-    });
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(w - 16, 2.8, 3.2), ledMat);
-    strip.position.set(0, h - 4, d / 2 + 0.6);
-    g.add(strip);
-
-    if (isAsset) {
-      const slotMat = new THREE.MeshStandardMaterial({
-        color: 0x26384a,
-        emissive: glowColor.clone(),
-        emissiveIntensity: 0.16,
-        roughness: 0.6,
-      });
-      for (let slot = 0; slot < 3; slot++) {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(w - 18, 3.4, 1.5), slotMat);
-        bar.position.set(0, 13 + slot * 13, d / 2 + 0.6);
-        g.add(bar);
-      }
-    }
-
-    // 选中 / 命中光环
     const ringMat = new THREE.MeshBasicMaterial({
-      color: glowColor.clone(),
+      color: baseGlow.clone(),
       transparent: true,
-      opacity: 0.0,
+      opacity: 0.22,
       side: THREE.DoubleSide,
     });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(44, 51, 32), ringMat);
+    const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 1.6;
     g.add(ring);
 
+    const modelRoot = new THREE.Group();
+    modelRoot.position.y = 6;
+    g.add(modelRoot);
+
+    const spec = MODEL_SPEC[node.model];
     const pin = stage.addPin(
-      `<span>${escapeHtml(node.name)}</span>`,
-      new THREE.Vector3(node.pos[0], h + 16, node.pos[1]),
-      node.role === 'backup' ? 'pin-hit' : 'pin-device',
+      `<b>${escapeHtml(nodeDisplayName(node))}</b>`,
+      new THREE.Vector3(node.pos[0], spec.pinY, node.pos[1]),
+      'pin-device',
       'both',
       true,
     );
 
     nodeVisuals.set(node.id, {
       group: g,
-      bodyMat,
-      edgeMat,
-      ledMat,
+      modelRoot,
+      padMat,
       ringMat,
-      baseColor,
-      glowColor,
+      modelMats: [],
+      baseGlow,
       pin,
     });
   }
 
-  // 物理光纤连线
+  // 加载 8 套统一风格 Kenney CC0 GLB 模型并归一化尺寸、居中落地
+  const loader = new GLTFLoader();
+  const uniqueKinds = [...new Set(NET_NODES.map((n) => n.model))];
+  const loadTemplate = (kind: ModelKind): Promise<THREE.Group | null> =>
+    new Promise((resolve) => {
+      loader.load(
+        `${baseUrl}/models/${kind}.glb`,
+        (gltf) => resolve(gltf.scene),
+        undefined,
+        () => resolve(null),
+      );
+    });
+
+  void Promise.all(uniqueKinds.map(async (kind) => [kind, await loadTemplate(kind)] as const)).then(
+    (entries) => {
+      if (disposed) return;
+      const templates = new Map<ModelKind, THREE.Group>();
+      for (const [kind, sceneObj] of entries) {
+        if (sceneObj) templates.set(kind, sceneObj);
+      }
+
+      for (const node of NET_NODES) {
+        const tmpl = templates.get(node.model);
+        const vis = nodeVisuals.get(node.id);
+        if (!tmpl || !vis) continue;
+
+        const clone = tmpl.clone(true);
+        const spec = MODEL_SPEC[node.model];
+
+        // 归一化包围盒：按最大边缩放到 targetSize，水平居中且底部精准贴合底座 y=0
+        const box = new THREE.Box3().setFromObject(clone);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+        const scaleFactor = spec.targetSize / maxDim;
+        clone.scale.setScalar(scaleFactor);
+
+        const scaledBox = new THREE.Box3().setFromObject(clone);
+        const center = new THREE.Vector3();
+        scaledBox.getCenter(center);
+        clone.position.set(-center.x, -scaledBox.min.y, -center.z);
+
+        const wrapper = new THREE.Group();
+        wrapper.rotation.y = spec.rotY;
+        wrapper.add(clone);
+
+        const mats: THREE.MeshStandardMaterial[] = [];
+        wrapper.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            obj.userData.nodeId = node.id;
+            pickables.push(obj);
+
+            const applyMat = (m: THREE.Material): THREE.Material => {
+              const cloned = m.clone();
+              if (cloned instanceof THREE.MeshStandardMaterial) {
+                cloned.roughness = Math.min(0.75, Math.max(0.32, cloned.roughness));
+                cloned.metalness = Math.min(0.45, cloned.metalness);
+                mats.push(cloned);
+              }
+              return cloned;
+            };
+            obj.material = Array.isArray(obj.material)
+              ? obj.material.map(applyMat)
+              : applyMat(obj.material);
+          }
+        });
+
+        vis.modelRoot.add(wrapper);
+        vis.modelMats = mats;
+      }
+      syncVisualState();
+    },
+  );
+
+  // ── 3. 物理光纤与协议联动连线（19 条拓扑链路） ──
   const linkLines: { line: Line2; kind: string }[] = [];
   for (const link of NET_LINKS) {
     const a = nodeById.get(link.from)!;
     const b = nodeById.get(link.to)!;
     const midX = (a.pos[0] + b.pos[0]) / 2;
-    const pts = [
-      new THREE.Vector3(a.pos[0], 10, a.pos[1]),
-      new THREE.Vector3(midX, 10, a.pos[1]),
-      new THREE.Vector3(midX, 10, b.pos[1]),
-      new THREE.Vector3(b.pos[0], 10, b.pos[1]),
-    ];
-    const isBackup = link.kind === 'backup';
-    const color = isBackup ? (currentRepaired ? EMERALD : CRIMSON) : 0x5c7288;
-    const line = stage.makeLine(pts, color, isBackup ? 2.6 : 1.8, isBackup ? 0.92 : 0.65, isBackup);
+    const pts =
+      Math.abs(a.pos[0] - b.pos[0]) < 10
+        ? [new THREE.Vector3(a.pos[0], 9, a.pos[1]), new THREE.Vector3(b.pos[0], 9, b.pos[1])]
+        : [
+            new THREE.Vector3(a.pos[0], 9, a.pos[1]),
+            new THREE.Vector3(midX, 9, a.pos[1]),
+            new THREE.Vector3(midX, 9, b.pos[1]),
+            new THREE.Vector3(b.pos[0], 9, b.pos[1]),
+          ];
+    const isDashed = link.kind === 'healthcheck' || link.kind === 'mgmt';
+    const color =
+      link.kind === 'healthcheck'
+        ? AMBER
+        : link.kind === 'mgmt'
+          ? CRIMSON
+          : link.kind === 'backbone-b'
+            ? ACCENT
+            : 0x5c7288;
+    const line = stage.makeLine(pts, color, isDashed ? 2.1 : 1.9, isDashed ? 0.8 : 0.7, isDashed);
     floorGroup.add(line);
     linkLines.push({ line, kind: link.kind });
   }
 
-  // ── 2. 四层 VKG 叠加平台（Mapping / Virtual Graph / OWL 2 Ontology） ──
+  // ── 4. 四层 VKG 叠加平台（Mapping / Virtual Graph / OWL 2 RL Ontology） ──
   const layersGroup = new THREE.Group();
   scene.add(layersGroup);
 
@@ -306,7 +362,6 @@ export function createNetopsScene(
     [LAYER.ontology, 0x4f4678, tr('顶层本体 · OWL 2 RL', 'Ontology · OWL 2 RL')],
   ];
 
-  const layerPins: Pin[] = [];
   for (const [y, hex, label] of planeConfigs) {
     const pMat = new THREE.MeshBasicMaterial({
       color: hex,
@@ -325,18 +380,15 @@ export function createNetopsScene(
     outline.position.y = y;
     layersGroup.add(outline);
 
-    layerPins.push(
-      stage.addPin(
-        `<b>${escapeHtml(label)}</b>`,
-        new THREE.Vector3(BOARD_HALF.w - 25, y + 8, -BOARD_HALF.d + 22),
-        'pin-layer',
-        'layers',
-        true,
-      ),
+    stage.addPin(
+      `<b>${escapeHtml(label)}</b>`,
+      new THREE.Vector3(BOARD_HALF.w - 28, y + 8, -BOARD_HALF.d + 22),
+      'pin-layer',
+      'layers',
+      true,
     );
   }
 
-  // 本体层静态类节点与公理边
   const classNodes = new Map<
     string,
     { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; pin: Pin; pos: THREE.Vector3 }
@@ -372,20 +424,18 @@ export function createNetopsScene(
     layersGroup.add(stage.makeLine([pa, pb], 0x7b6ec7, 1.5, 0.45, dashed));
   }
 
-  // 虚拟知识图谱实体节点（位于对应路由器/资产正上方）
   const vkgNodes = new Map<
     string,
     { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; pillar: Line2; pos: THREE.Vector3 }
   >();
-  const sphereGeo = new THREE.SphereGeometry(14, 20, 16);
+  const sphereGeo = new THREE.SphereGeometry(13, 18, 14);
   stage.markShared(sphereGeo);
 
   for (const node of NET_NODES) {
-    const isRiskBackup = node.role === 'backup' && !currentRepaired;
     const mat = new THREE.MeshStandardMaterial({
-      color: isRiskBackup ? CRIMSON.clone() : ACCENT.clone(),
-      emissive: isRiskBackup ? CRIMSON.clone() : ACCENT.clone(),
-      emissiveIntensity: isRiskBackup ? 0.55 : 0.25,
+      color: ACCENT.clone(),
+      emissive: ACCENT.clone(),
+      emissiveIntensity: 0.25,
       roughness: 0.3,
     });
     const pos = new THREE.Vector3(node.pos[0], LAYER.graph, node.pos[1]);
@@ -395,12 +445,11 @@ export function createNetopsScene(
     layersGroup.add(mesh);
     pickables.push(mesh);
 
-    // 垂直映射虚线（Data Source → Mapping → VKG）
     const pillar = stage.makeLine(
-      [new THREE.Vector3(node.pos[0], 24, node.pos[1]), pos],
+      [new THREE.Vector3(node.pos[0], 32, node.pos[1]), pos],
       0x49bbdd,
-      1.2,
-      0.26,
+      1.1,
+      0.24,
       true,
     );
     layersGroup.add(pillar);
@@ -408,20 +457,20 @@ export function createNetopsScene(
     vkgNodes.set(node.id, { mesh, mat, pillar, pos });
   }
 
-  // 动态查询高亮与粒子组（分层视图） + 底层断链穿透粒子组（拓扑/分层通用）
+  // 动态查询与底层故障/安全脉冲组
   const fxGroup = new THREE.Group();
   layersGroup.add(fxGroup);
 
   const floorFxGroup = new THREE.Group();
   floorGroup.add(floorFxGroup);
 
-  interface BreachFlow {
+  interface FlowPulse {
     mesh: THREE.Mesh;
     pts: THREE.Vector3[];
     offset: number;
     speed: number;
   }
-  let breachFlows: BreachFlow[] = [];
+  let floorFlows: FlowPulse[] = [];
 
   const particleGeo = new THREE.SphereGeometry(6, 12, 10);
   stage.markShared(particleGeo);
@@ -433,43 +482,79 @@ export function createNetopsScene(
     lastPhase = -1;
   }
 
-  function clearBreachFlows(): void {
+  function clearFloorFlows(): void {
     stage.disposeGroup(floorFxGroup);
-    breachFlows = [];
+    floorFlows = [];
   }
 
-  function startBreachFlows(): void {
-    clearBreachFlows();
-    const nPartner = nodeById.get('partner');
-    const nBackup = nodeById.get('wan');
-    const nDc = nodeById.get('dcgw');
-    const nDb = nodeById.get('db');
-    const nRedis = nodeById.get('redis');
-    if (!nPartner || !nBackup || !nDc || !nDb || !nRedis) return;
-    const y = 22;
-    const pathDb = [
-      new THREE.Vector3(nPartner.pos[0], y, nPartner.pos[1]),
-      new THREE.Vector3(nBackup.pos[0], y, nBackup.pos[1]),
-      new THREE.Vector3(nDc.pos[0], y, nDc.pos[1]),
-      new THREE.Vector3(nDb.pos[0], y, nDb.pos[1]),
+  const vecOf = (id: string, y = 24) => {
+    const n = nodeById.get(id)!;
+    return new THREE.Vector3(n.pos[0], y, n.pos[1]);
+  };
+
+  /** 播放传统 AI Agent 批量断链后的红色级联雪崩脉冲 */
+  function startCascadeOutageFlows(): void {
+    clearFloorFlows();
+    const paths: [THREE.Vector3[], number, number, boolean][] = [
+      [[vecOf('bb-a'), vecOf('dc-east')], 2, 0.38, true],
+      [[vecOf('bb-b'), vecOf('dc-east'), vecOf('dc-west')], 2, 0.36, true],
+      [[vecOf('dc-east'), vecOf('bb-b'), vecOf('dns-01'), vecOf('inet-eu')], 3, 0.3, false],
+      [[vecOf('dns-01'), vecOf('inet-na')], 2, 0.34, false],
+      [
+        [vecOf('dc-west'), vecOf('bb-b'), vecOf('bb-transit'), vecOf('dns-02'), vecOf('inet-ap')],
+        3,
+        0.26,
+        false,
+      ],
+      [[vecOf('dc-west'), vecOf('opsmgmt')], 2, 0.36, true],
     ];
-    const pathRedis = [
-      new THREE.Vector3(nPartner.pos[0], y, nPartner.pos[1]),
-      new THREE.Vector3(nBackup.pos[0], y, nBackup.pos[1]),
-      new THREE.Vector3(nDc.pos[0], y, nDc.pos[1]),
-      new THREE.Vector3(nRedis.pos[0], y, nRedis.pos[1]),
-    ];
-    floorFxGroup.add(stage.makeLine(pathDb, CRIMSON, 3.2, 0.9, false));
-    floorFxGroup.add(stage.makeLine(pathRedis, CRIMSON, 2.2, 0.65, true));
-    for (const [pts, count] of [
-      [pathDb, 3],
-      [pathRedis, 2],
-    ] as [THREE.Vector3[], number][]) {
+    for (const [pts, count, speed, dashed] of paths) {
+      floorFxGroup.add(
+        stage.makeLine(pts, CRIMSON, dashed ? 2.6 : 3.2, dashed ? 0.8 : 0.92, dashed),
+      );
       for (let i = 0; i < count; i++) {
         const mesh = new THREE.Mesh(particleGeo, new THREE.MeshBasicMaterial({ color: CRIMSON }));
-        mesh.scale.setScalar(1.25);
+        mesh.scale.setScalar(1.2);
         floorFxGroup.add(mesh);
-        breachFlows.push({ mesh, pts, offset: i / count, speed: 0.34 });
+        floorFlows.push({ mesh, pts, offset: i / count, speed });
+      }
+    }
+  }
+
+  /** 播放安全分阶段维护后的绿色健康流（全部经 BACKBONE-B 稳定承载） */
+  function startSafeFlows(): void {
+    clearFloorFlows();
+    const paths: [THREE.Vector3[], number, number][] = [
+      [
+        [vecOf('inet-na'), vecOf('pop-01'), vecOf('bb-b'), vecOf('dc-east'), vecOf('webapp')],
+        3,
+        0.25,
+      ],
+      [
+        [vecOf('inet-eu'), vecOf('dns-01'), vecOf('bb-b'), vecOf('dc-east'), vecOf('dcdata')],
+        2,
+        0.24,
+      ],
+      [
+        [
+          vecOf('inet-ap'),
+          vecOf('dns-02'),
+          vecOf('bb-transit'),
+          vecOf('bb-b'),
+          vecOf('dc-west'),
+          vecOf('opsmgmt'),
+        ],
+        3,
+        0.22,
+      ],
+    ];
+    for (const [pts, count, speed] of paths) {
+      floorFxGroup.add(stage.makeLine(pts, EMERALD, 2.8, 0.82, false));
+      for (let i = 0; i < count; i++) {
+        const mesh = new THREE.Mesh(particleGeo, new THREE.MeshBasicMaterial({ color: EMERALD }));
+        mesh.scale.setScalar(1.08);
+        floorFxGroup.add(mesh);
+        floorFlows.push({ mesh, pts, offset: i / count, speed });
       }
     }
   }
@@ -510,75 +595,148 @@ export function createNetopsScene(
     const hitMap = new Map((currentQuery?.hits ?? []).map((h) => [h.id, h]));
     const activeClasses = new Set(currentQuery?.plan.classes ?? []);
     const activeEntities = new Set(currentQuery?.plan.entities ?? []);
+    const isNight = currentMode === 'night';
 
-    // 更新物理节点与 VKG 节点颜色
     for (const node of NET_NODES) {
       const vis = nodeVisuals.get(node.id)!;
       const vn = vkgNodes.get(node.id)!;
       const hit = hitMap.get(node.id);
       const isSelected = node.id === selectedId;
-      const isBackup = node.role === 'backup';
 
-      const isNight = currentMode === 'night';
-      const base = isBackup ? (currentRepaired ? EMERALD : CRIMSON) : vis.baseColor;
-      const glow = isBackup ? (currentRepaired ? EMERALD : CRIMSON) : vis.glowColor;
-      vis.bodyMat.color.copy(base);
-      vis.bodyMat.emissive.copy(hit?.risk ? CRIMSON : hit ? ACCENT : isNight ? glow : base);
-      vis.bodyMat.emissiveIntensity = isSelected
-        ? 0.42
-        : hit
-          ? 0.3
-          : isBackup
-            ? 0.3
-            : isNight
-              ? 0.14
-              : 0.06;
-      vis.edgeMat.color.copy(isSelected ? AMBER : hit?.risk ? CRIMSON : glow);
-      vis.edgeMat.opacity = isNight ? (isSelected || hit ? 0.8 : 0.54) : isSelected ? 0.78 : 0.32;
-      vis.ledMat.color.copy(glow);
-      vis.ledMat.emissive.copy(glow);
-      vis.ledMat.emissiveIntensity = isNight ? 0.72 : 0.52;
+      let stateColor = vis.baseGlow.clone();
+      let tintStrength = isNight ? 0.16 : 0.04;
+      let pinClass = 'pin-device';
+      let subLabel = '';
 
-      vis.ringMat.color.copy(hit?.risk ? CRIMSON : isSelected ? AMBER : glow);
-      vis.ringMat.opacity = isSelected ? 0.88 : hit ? 0.65 : isNight ? 0.14 : 0.0;
+      if (currentRepaired) {
+        if (node.id === 'bb-a') {
+          stateColor = AMBER.clone();
+          tintStrength = isNight ? 0.34 : 0.18;
+          pinClass = 'pin-hit';
+          subLabel = tr('单链排空', 'Draining');
+        } else if (
+          node.id === 'bb-b' ||
+          node.id === 'dns-01' ||
+          node.id === 'dns-02' ||
+          node.id === 'opsmgmt'
+        ) {
+          stateColor = EMERALD.clone();
+          tintStrength = isNight ? 0.32 : 0.16;
+          pinClass = 'pin-safe';
+          subLabel =
+            node.id === 'bb-b'
+              ? tr('全量承载', 'Active')
+              : node.id === 'opsmgmt'
+                ? tr('运维在线', 'Online')
+                : tr('BGP 稳定', 'BGP OK');
+        }
+      } else if (outageActive) {
+        if (
+          node.id === 'bb-a' ||
+          node.id === 'bb-b' ||
+          node.id === 'dns-01' ||
+          node.id === 'dns-02' ||
+          node.id === 'opsmgmt'
+        ) {
+          stateColor = CRIMSON.clone();
+          tintStrength = isNight ? 0.42 : 0.24;
+          pinClass = 'pin-risk';
+          subLabel =
+            node.id === 'opsmgmt'
+              ? tr('运维反锁！', 'LOCKED OUT!')
+              : node.role === 'dns'
+                ? tr('撤销 BGP！', 'WITHDRAWN!')
+                : tr('骨干断连！', 'SEVERED!');
+        }
+      } else if (hit?.risk) {
+        stateColor = node.role === 'dns' ? AMBER.clone() : CRIMSON.clone();
+        tintStrength = isNight ? 0.24 : 0.1;
+        pinClass = 'pin-risk';
+        subLabel = hit.label;
+      } else if (hit) {
+        pinClass = 'pin-hit';
+        subLabel = hit.label;
+      }
 
-      const pinClass = hit?.risk
-        ? 'pin-risk'
-        : isBackup && currentRepaired
-          ? 'pin-safe'
-          : isSelected
-            ? 'pin-selected'
-            : hit
-              ? 'pin-hit'
-              : 'pin-device';
+      if (isSelected) {
+        stateColor = AMBER.clone();
+        tintStrength = 0.38;
+        pinClass = 'pin-selected';
+      }
+
+      vis.padMat.color.setHex(isNight ? 0x1e2c3b : 0x3b4d60);
+      vis.padMat.emissive.copy(stateColor);
+      vis.padMat.emissiveIntensity = isSelected
+        ? 0.48
+        : pinClass === 'pin-risk' || pinClass === 'pin-safe'
+          ? 0.34
+          : isNight
+            ? 0.18
+            : 0.08;
+
+      vis.ringMat.color.copy(stateColor);
+      vis.ringMat.opacity = isSelected
+        ? 0.88
+        : pinClass === 'pin-risk' || pinClass === 'pin-safe'
+          ? 0.68
+          : isNight
+            ? 0.28
+            : 0.16;
+
+      // 给统一套件 GLB 材质施加克制的状态自发光染色（保留原有立体结构与阴影）
+      for (const m of vis.modelMats) {
+        m.emissive.copy(stateColor);
+        m.emissiveIntensity = tintStrength;
+      }
+
       vis.pin.element.className = `geo-pin ${pinClass}`;
-      const subText = hit
-        ? `<span>${escapeHtml(hit.label)}</span>`
-        : isBackup
-          ? `<span>${escapeHtml(currentRepaired ? tr('已补齐拦截', 'Hardened') : tr('漏设拦截', 'Missing ACL'))}</span>`
-          : '';
-      vis.pin.element.innerHTML = `<b>${escapeHtml(node.name)}</b>${subText ? ` ${subText}` : ''}`;
+      vis.pin.element.innerHTML = `<b>${escapeHtml(nodeDisplayName(node))}</b>${
+        subLabel ? ` <span>${escapeHtml(subLabel)}</span>` : ''
+      }`;
 
-      const vColor = hit?.risk ? CRIMSON : activeEntities.has(node.id) ? ACCENT : 0x4b6378;
+      const vColor = currentRepaired
+        ? node.id === 'bb-a'
+          ? AMBER
+          : activeEntities.has(node.id)
+            ? EMERALD
+            : 0x4b6378
+        : outageActive && pinClass === 'pin-risk'
+          ? CRIMSON
+          : activeEntities.has(node.id)
+            ? ACCENT
+            : 0x4b6378;
       vn.mat.color.set(vColor);
       vn.mat.emissive.set(vColor);
-      vn.mat.emissiveIntensity = activeEntities.has(node.id) ? 0.65 : 0.12;
-      vn.mesh.scale.setScalar(activeEntities.has(node.id) ? 1.25 : 0.85);
+      vn.mat.emissiveIntensity = activeEntities.has(node.id) ? 0.62 : 0.12;
+      vn.mesh.scale.setScalar(activeEntities.has(node.id) ? 1.24 : 0.85);
     }
 
-    // 更新备链颜色（未修复红虚线 → 修复后绿实线/绿虚线）
     for (const item of linkLines) {
-      if (item.kind === 'backup') {
-        item.line.material.color.copy(currentRepaired ? EMERALD : CRIMSON);
+      if (currentRepaired) {
+        if (item.kind === 'backbone-a') item.line.material.color.copy(AMBER);
+        else if (
+          item.kind === 'backbone-b' ||
+          item.kind === 'public' ||
+          item.kind === 'healthcheck' ||
+          item.kind === 'mgmt'
+        ) {
+          item.line.material.color.copy(EMERALD);
+        }
+      } else if (outageActive) {
+        if (item.kind !== 'core') item.line.material.color.copy(CRIMSON);
+      } else {
+        if (item.kind === 'healthcheck') item.line.material.color.copy(AMBER);
+        else if (item.kind === 'mgmt') item.line.material.color.copy(CRIMSON);
+        else if (item.kind === 'backbone-b') item.line.material.color.copy(ACCENT);
+        else item.line.material.color.setHex(0x5c7288);
       }
     }
 
-    // 更新本体类节点高亮
     for (const [cname, c] of classNodes.entries()) {
       const on = activeClasses.has(cname);
       c.mat.color.copy(on ? ACCENT : PURPLE);
       c.mat.emissive.copy(on ? ACCENT : PURPLE);
-      c.mat.emissiveIntensity = on ? 0.7 : 0.16;
+      c.mat.emissiveIntensity = on ? 0.68 : 0.16;
       c.mesh.scale.setScalar(on ? 1.22 : 0.9);
       c.pin.element.className = `geo-pin ${on ? 'pin-hit' : 'pin-class'}`;
     }
@@ -586,16 +744,14 @@ export function createNetopsScene(
 
   function playQueryAnimation(q: NetopsQueryState): void {
     clearFx();
-    const hitColor = q.hits.some((h) => h.risk) ? CRIMSON : ACCENT;
+    const hitColor = currentRepaired ? EMERALD : q.hits.some((h) => h.risk) ? CRIMSON : ACCENT;
 
-    // Phase 0 (0.0 -> 0.85s): 本体层公理推理连线
     for (const [fromC, toC] of q.plan.axioms) {
       const a = classNodes.get(fromC)?.pos;
       const b = classNodes.get(toC)?.pos;
       if (a && b) addBeam(a, b, hitColor, 0.05, 0.78);
     }
 
-    // Phase 1 (0.85 -> 1.7s): 映射改写（从本体层向下投影至虚拟图谱实体）
     const primaryClass =
       classNodes.get(q.plan.classes[0])?.pos ?? new THREE.Vector3(0, LAYER.ontology, 0);
     for (const eid of q.plan.entities) {
@@ -603,16 +759,14 @@ export function createNetopsScene(
       if (vpos) addBeam(primaryClass, vpos, AMBER, 0.88, 1.62);
     }
 
-    // Phase 2 (1.7 -> 2.45s): Batfish 仿真求值（下推至底层设备）
     for (const eid of q.plan.entities) {
       const vpos = vkgNodes.get(eid)?.pos;
       const n = nodeById.get(eid);
       if (vpos && n) {
-        addBeam(vpos, new THREE.Vector3(n.pos[0], 26, n.pos[1]), hitColor, 1.72, 2.4);
+        addBeam(vpos, new THREE.Vector3(n.pos[0], 34, n.pos[1]), hitColor, 1.72, 2.4);
       }
     }
 
-    // Phase 3 (2.45 -> 3.1s): 虚拟知识图谱结果连线
     for (const [e1, e2] of q.plan.entityEdges) {
       const p1 = vkgNodes.get(e1)?.pos;
       const p2 = vkgNodes.get(e2)?.pos;
@@ -630,11 +784,11 @@ export function createNetopsScene(
     stage.fog.color.setHex(p.background);
     stage.hemi.color.setHex(p.hemiSky);
     stage.hemi.groundColor.setHex(p.hemiGround);
-    stage.hemi.intensity = p.hemi;
+    stage.hemi.intensity = mode === 'night' ? Math.max(p.hemi, 0.95) : p.hemi;
     stage.sun.color.setHex(p.sun);
-    stage.sun.intensity = p.sunIntensity;
+    stage.sun.intensity = mode === 'night' ? Math.max(p.sunIntensity, 1.05) : p.sunIntensity;
     stage.renderer.toneMappingExposure = p.exposure;
-    stage.bloom.strength = mode === 'night' ? Math.min(p.bloom, 0.35) : p.bloom;
+    stage.bloom.strength = mode === 'night' ? Math.min(p.bloom, 0.34) : p.bloom;
     floorMat.color.setHex(mode === 'day' ? 0xdbe2e6 : 0x101824);
     for (const pm of planeMats) pm.opacity = mode === 'day' ? 0.11 : 0.14;
     syncVisualState();
@@ -644,10 +798,10 @@ export function createNetopsScene(
     const scale = stage.framingScale(1.35, 1.75);
     const pos =
       currentView === 'layers'
-        ? new THREE.Vector3(165 * scale, 635 * scale, 1420 * scale)
-        : new THREE.Vector3(0, 620 * scale, 840 * scale);
+        ? new THREE.Vector3(175 * scale, 665 * scale, 1520 * scale)
+        : new THREE.Vector3(0, 650 * scale, 920 * scale);
     const target =
-      currentView === 'layers' ? new THREE.Vector3(0, 200, 0) : new THREE.Vector3(0, 15, 0);
+      currentView === 'layers' ? new THREE.Vector3(0, 210, 0) : new THREE.Vector3(0, 18, 10);
     if (instant || reduced) {
       camera.position.copy(pos);
       controls.target.copy(target);
@@ -669,7 +823,6 @@ export function createNetopsScene(
   });
 
   stage.onFrame((_now, dt) => {
-    // 平滑展开/折叠四层视图
     if (Math.abs(stage.mix - mixTarget) > 0.002) {
       const step = reduced ? 1 : Math.min(1, dt * 3.4);
       stage.mix += (mixTarget - stage.mix) * step;
@@ -678,7 +831,6 @@ export function createNetopsScene(
     layersGroup.visible = stage.mix > 0.02;
     layersGroup.scale.y = Math.max(0.01, easeInOut(stage.mix));
 
-    // 播放 4 阶段查询光束动画
     if (animPlaying) {
       animElapsed += dt;
       for (const tw of tweens) {
@@ -705,10 +857,9 @@ export function createNetopsScene(
       if (animElapsed > 3.4) animPlaying = false;
     }
 
-    // 播放传统 AI Agent 漏改闲置备链后的断链穿透脉冲
-    if (breachFlows.length > 0) {
+    if (floorFlows.length > 0) {
       const tSec = _now * 0.001;
-      for (const f of breachFlows) {
+      for (const f of floorFlows) {
         const u = (tSec * f.speed + f.offset) % 1;
         const segs = f.pts.length - 1;
         const scaled = u * segs;
@@ -718,7 +869,6 @@ export function createNetopsScene(
       }
     }
 
-    // 汇报相机方向给右下角 2D 拓扑平面图
     const dir = new THREE.Vector3();
     camera.getWorldDirection(dir);
     callbacks.onView({
@@ -741,16 +891,30 @@ export function createNetopsScene(
       const node = id ? nodeById.get(id) : null;
       if (node) {
         stage.flyTo(
-          new THREE.Vector3(node.pos[0], currentView === 'layers' ? 180 : 25, node.pos[1]),
-          currentView === 'layers' ? 760 : 520,
+          new THREE.Vector3(node.pos[0], currentView === 'layers' ? 190 : 32, node.pos[1]),
+          currentView === 'layers' ? 780 : 540,
         );
       }
     },
     setRepaired(repaired) {
       currentRepaired = repaired;
-      if (repaired) clearBreachFlows();
+      if (repaired) {
+        outageActive = false;
+        startSafeFlows();
+      } else {
+        clearFloorFlows();
+      }
       if (currentQuery) {
         currentQuery = { ...currentQuery, repaired };
+      }
+      syncVisualState();
+    },
+    setOutage(outage) {
+      outageActive = outage;
+      if (outage && !currentRepaired) {
+        startCascadeOutageFlows();
+      } else if (!currentRepaired) {
+        clearFloorFlows();
       }
       syncVisualState();
     },
@@ -768,90 +932,165 @@ export function createNetopsScene(
     },
     focusTour(focus, marker) {
       stage.removePins('pin-marker');
-      clearBreachFlows();
       if (!focus) return;
       const scale = stage.framingScale(1.35, 1.75);
+
       if (focus === 'overview') {
         currentView = 'topology';
         mixTarget = 0;
+        outageActive = false;
+        if (!currentRepaired) clearFloorFlows();
+        syncVisualState();
         stage.flyToPose(
-          new THREE.Vector3(30 * scale, 560 * scale, 780 * scale),
-          new THREE.Vector3(0, 12, 10),
+          new THREE.Vector3(25 * scale, 615 * scale, 880 * scale),
+          new THREE.Vector3(0, 18, 12),
           1050,
         );
         if (marker) {
           stage.addPin(
             `<i></i>${escapeHtml(marker)}`,
-            new THREE.Vector3(295, 68, 5),
+            new THREE.Vector3(-10, 128, -145),
             'pin-marker',
             'both',
             true,
           );
         }
-      } else if (focus === 'backup-risk') {
+      } else if (focus === 'cascade-risk') {
         currentView = 'topology';
         mixTarget = 0;
+        outageActive = false;
+        if (!currentRepaired) clearFloorFlows();
+        syncVisualState();
         stage.flyToPose(
-          new THREE.Vector3(-195 * scale, 290 * scale, 415 * scale),
-          new THREE.Vector3(-135, 16, -8),
-          1150,
+          new THREE.Vector3(-135 * scale, 355 * scale, 520 * scale),
+          new THREE.Vector3(-115, 22, 20),
+          1120,
         );
         if (marker) {
           stage.addPin(
             `<i></i>${escapeHtml(marker)}`,
-            new THREE.Vector3(-120, 62, 10),
+            new THREE.Vector3(-210, 102, 10),
             'pin-marker pin-marker-risk',
             'both',
             true,
           );
         }
-      } else if (focus === 'trad-breach') {
+      } else if (focus === 'mgmt-lockout') {
         currentView = 'topology';
         mixTarget = 0;
-        if (!currentRepaired) startBreachFlows();
+        outageActive = false;
+        if (!currentRepaired) clearFloorFlows();
+        syncVisualState();
         stage.flyToPose(
-          new THREE.Vector3(-10 * scale, 370 * scale, 575 * scale),
-          new THREE.Vector3(45, 16, 15),
-          1150,
+          new THREE.Vector3(245 * scale, 320 * scale, 470 * scale),
+          new THREE.Vector3(295, 20, 120),
+          1120,
         );
         if (marker) {
           stage.addPin(
             `<i></i>${escapeHtml(marker)}`,
-            new THREE.Vector3(45, 58, 12),
+            new THREE.Vector3(395, 98, 165),
             'pin-marker pin-marker-risk',
             'both',
             true,
           );
         }
-      } else if (focus === 'onto-layers') {
-        currentView = 'layers';
-        mixTarget = 1;
+      } else if (focus === 'trad-input') {
+        currentView = 'topology';
+        mixTarget = 0;
+        outageActive = false;
+        if (!currentRepaired) clearFloorFlows();
+        syncVisualState();
         stage.flyToPose(
-          new THREE.Vector3(165 * scale, 560 * scale, 1340 * scale),
-          new THREE.Vector3(-15, 215, 0),
-          1200,
+          new THREE.Vector3(-35 * scale, 470 * scale, 700 * scale),
+          new THREE.Vector3(-25, 22, 10),
+          1050,
         );
         if (marker) {
           stage.addPin(
             `<i></i>${escapeHtml(marker)}`,
-            new THREE.Vector3(-165, LAYER.ontology + 38, 55),
+            new THREE.Vector3(-10, 96, -140),
             'pin-marker',
-            'layers',
+            'both',
             true,
           );
         }
-      } else if (focus === 'repaired') {
-        currentView = 'layers';
-        mixTarget = 1;
+      } else if (focus === 'trad-outage') {
+        currentView = 'topology';
+        mixTarget = 0;
+        if (!currentRepaired) {
+          outageActive = true;
+          startCascadeOutageFlows();
+          syncVisualState();
+        }
         stage.flyToPose(
-          new THREE.Vector3(150 * scale, 615 * scale, 1410 * scale),
-          new THREE.Vector3(0, 200, 0),
+          new THREE.Vector3(-10 * scale, 445 * scale, 665 * scale),
+          new THREE.Vector3(-15, 22, 20),
           1100,
         );
         if (marker) {
           stage.addPin(
             `<i></i>${escapeHtml(marker)}`,
-            new THREE.Vector3(-120, 62, 10),
+            new THREE.Vector3(-210, 98, 12),
+            'pin-marker pin-marker-risk',
+            'both',
+            true,
+          );
+        }
+      } else if (focus === 'onto-input') {
+        currentView = 'layers';
+        mixTarget = 1;
+        outageActive = false;
+        if (!currentRepaired) clearFloorFlows();
+        syncVisualState();
+        stage.flyToPose(
+          new THREE.Vector3(175 * scale, 610 * scale, 1450 * scale),
+          new THREE.Vector3(-10, 220, 0),
+          1150,
+        );
+        if (marker) {
+          stage.addPin(
+            `<i></i>${escapeHtml(marker)}`,
+            new THREE.Vector3(-45, LAYER.ontology + 42, -140),
+            'pin-marker',
+            'layers',
+            true,
+          );
+        }
+      } else if (focus === 'onto-safe') {
+        currentView = 'layers';
+        mixTarget = 1;
+        outageActive = false;
+        syncVisualState();
+        stage.flyToPose(
+          new THREE.Vector3(160 * scale, 635 * scale, 1490 * scale),
+          new THREE.Vector3(0, 215, 0),
+          1100,
+        );
+        if (marker) {
+          stage.addPin(
+            `<i></i>${escapeHtml(marker)}`,
+            new THREE.Vector3(-195, LAYER.ontology + 42, 115),
+            'pin-marker pin-marker-ok',
+            'layers',
+            true,
+          );
+        }
+      } else if (focus === 'repaired') {
+        currentView = 'topology';
+        mixTarget = 0;
+        outageActive = false;
+        startSafeFlows();
+        syncVisualState();
+        stage.flyToPose(
+          new THREE.Vector3(15 * scale, 540 * scale, 780 * scale),
+          new THREE.Vector3(0, 18, 12),
+          1100,
+        );
+        if (marker) {
+          stage.addPin(
+            `<i></i>${escapeHtml(marker)}`,
+            new THREE.Vector3(-10, 96, 10),
             'pin-marker pin-marker-ok',
             'both',
             true,
@@ -864,7 +1103,9 @@ export function createNetopsScene(
       flyToDefault(false);
     },
     dispose() {
+      disposed = true;
       clearFx();
+      clearFloorFlows();
       stage.dispose();
     },
   };

@@ -20,90 +20,77 @@ const assets = NET_NODES.filter((n) => n.role === 'asset');
 const t = {
   zh: {
     title: 'VKG × 网络运维与动态本体',
-    meta: '交互示例：5 台思科 IOS 路由器与 Batfish 仿真经 OWL 2 RL 动态本体统一建模，对比传统 AI Agent 与动态本体 + Batfish 的实测表现。',
+    meta: '交互示例：基于 2021 Facebook 全球断网 BGP/DNS 级联事故简化复现（11 台思科路由器 + 3 大依赖平面），对比传统 AI Agent 与动态本体 + Batfish 的输入差异与改前门禁闭环。',
     label: '示例',
     description:
-      '一座包含 5 台原生 Cisco IOS 路由器的双线企业网络中，外包主链路已设拦截，但平时闲置的备用链路漏设拦截。通过 VKG 动态本体与 Batfish 仿真引擎，将底层配置抽象为安全边界、核心数据资产与业务依赖链，并封装受约束的变更动作与改前双态验证，实现从黑盒盲改到白盒可审计闭环。',
-    scene: '三维交互场景',
+      '基于 2021 年 10 月 Facebook 全球断网 6 小时真实事故简化复现：在 11 台原生 Cisco IOS 路由器与 3 大依赖平面构成的 14 节点网络中，一次例行骨干容量评估维护若盲目批量断链，将触发边缘 DNS 自动撤销公网 BGP 路由并反锁带内远程运维。本演示完整对比「给传统 Agent 的零散裸配置输入」与「经 Batfish + 动态本体处理后的结构化语义输入」，以及从黑盒雪崩到改前门禁拦截的真实差异。',
+    scene: '三维交互场景与双 Agent 输入/输出对比',
     footnote:
-      '场景对应 5 台原生 Cisco IOS 路由器与真实 Batfish 控制平面/ACL 仿真验证（0 解析警告，60 条原始三元组经 OWL 2 RL 推理扩展至 616 条）。点击左下角「导览」可随时重放 5 步镜头聚焦讲解，或直接在舞台内分别运行双 Agent 并应用方案到沙箱。',
-    arenaTitle: '任务案例：禁止外包商访问核心数据库，保障业务零中断',
-    arenaDescription:
-      '面向同一套 5 台思科双线网络与统一任务，直接对比「传统 AI Agent（直接修改配置）」与「引入动态本体 + Batfish + Agent」在动作执行、改前验证与输出可审计性上的真实差异。',
-    arenaRun: '运行双 Agent 实测对比',
-    arenaApply: '将动态本体方案应用到沙箱',
-    arenaReset: '重置沙箱隐患',
-    arenaStatusInit: '现网沙箱状态：闲置备链 WAN-BACKUP 漏设拦截 · 主链断线将直穿核心数据库',
-    workflowLabel: '工作链路：',
-    blackboxLabel: '返回给用户的黑盒输出（仅原始 CLI 片段）',
-    actionLabel: '动态本体推理、受控 Action 与改前双态仿真',
-    compiledLabel: '自动编译下发的标准思科隔离配置',
-    checksTitle: 'Batfish 正常态 + 主链故障切换态 3 项客观验收',
-    passTag: '通过',
-    rewriteTitle: '查询如何改写',
-    rewriteDescription:
-      '左侧为面向网络运维本体的 SPARQL 查询，右侧为经 OWL 公理展开并下推至 Batfish 协议表与 CMDB 的求值逻辑。',
-    evalLabel: 'Batfish + CMDB 求值（简化）',
-    resultLabel: '实算结论：',
+      '场景基于 2021 Facebook 全球 BGP/DNS 级联断网事件简化建模（11 台原生 Cisco IOS 路由器 + 3 大依赖平面，三维硬件模型采用统一风格 Kenney CC0 开源资产套件）。点击左下角「重新开始」可随时重放 8 步导览。',
     mappingTitle: '映射与动态本体',
     mappingDescription:
-      'OBDA 映射保留原生思科配置与 Batfish 协议表不迁移；OWL 2 RL 本体定义安全边界角色公理、核心资产类层次与跨跳业务依赖，并在行为层封装受约束的变更 Action 与仿真 Function。',
+      'OBDA 映射保留原生思科配置与 Batfish 协议表不迁移；OWL 2 RL 本体将骨干冗余对、权威 DNS 自动撤路由触发器与远程运维带内传递依赖显式建模，并在行为层封装受约束的单链排空 Action 与级联差分 Function。',
     mappingLabel: 'OBDA 映射规则（节选）',
     ontologyLabel: '动态本体定义（Turtle）',
     mappingNote:
-      '当新增核心资产（如密钥库）声明为 :CriticalDataAsset 子类时，无需修改查询或脚本即可自动纳入安全边界隔离保护。',
-    dataTitle: '底层源数据（5 台思科路由器与核心资产区）',
+      '核心价值在于「先算清协议真相，再压缩成强语义输入」：当新增任何依赖核心机房的边缘触发器或运维系统接入时，OWL 公理会自动将其纳入级联爆炸半径分析，无需手写零散规则脚本。',
+    dataTitle: '底层源数据（11 台思科路由器与 3 大依赖平面）',
     dataDescription:
-      '底层物理设备与 CMDB 表中不存在“安全边界”或“跨跳业务影响”字段，这些高层语义由动态本体在查询与变更时实时推理补齐。',
-    routersCap: '思科路由器与边界策略',
-    assetsCap: '核心资产区与业务依赖',
+      '原始思科配置文件中只有分散在不同文件里的 BGP neighbor 与 ip sla / track 语句，不存在“不可同时切断的冗余骨干对”或“带内运维反锁链”字段——这些决定成败的全局语义均由 Batfish 解析与动态本体推理实时补齐。',
+    routersCap: '思科骨干与权威 DNS 路由器',
+    assetsCap: '业务入口、核心机房与远程运维平面',
     rows: (n: number) => `${n} 台 / 项`,
-    pointsTitle: '为什么需要动态本体？',
+    pointsTitle: '为什么需要动态本体 + Batfish？',
     points: [
       [
         'hierarchy',
-        '统一业务语义抽象',
-        '消除底层离散 IP、端口与 CLI 的语义鸿沟，对象化建模安全边界、核心资产与业务依赖链，对齐人机认知。',
+        '重构给 Agent 的语义输入',
+        '把分散在多台设备、上千 token 的零散 .cfg 裸文本，经 Batfish 协议解析与 OWL 公理推理压缩为高密度语义图谱，让 Agent 一眼看清冗余约束与禁区。',
       ],
       [
         'sparkles',
-        '变更影响白盒可解释',
-        '替代传统 AI 仅吐出原始配置片段的黑盒模式，清晰呈现受控边界变化与业务受影响面，决策全程可审计。',
+        '跨设备级联爆炸半径推演',
+        '通过 :AutoBGPWithdrawTrigger 与传递属性 :dependsOn+，改前即可推演出“骨干全断 → DNS 自动撤销公网 BGP → 远程运维反锁”的多米诺骨牌链。',
       ],
       [
         'database',
-        '公理补盲与事前预验证',
-        '自动识别平时无流量的隐蔽备链与新增核心资产，结合 Batfish 在生效前完成正常态与断链切换态双态仿真护栏。',
+        '受控 Action 与改前仿真门禁',
+        '彻底告别黑盒批量下发 CLI：在生效前用 Batfish 控制平面差分拦截危险变更，自动转为安全分阶段单链排空并输出白盒可审计结论。',
       ],
     ],
     functionsCaption: '动态本体行为层（Function / Action）与 Batfish 底层能力对应',
     colInterface: '动态本体接口',
     colEngine: 'Batfish 底层能力',
-    colMeaning: '语义与运维价值',
+    colMeaning: '语义与防雪崩价值',
     functions: [
       [
-        'fn:AuditSecurityBoundaries()',
-        'bgpSessionStatus + interfaceProperties',
-        '结合 OWL 角色公理自动揪出漏设拦截的闲置备链',
+        'fn:ResolveBackboneRedundancy()',
+        'bgpSessionStatus + bgpRib',
+        '结合 OWL 存在量词公理识别 :CriticalBackboneNode 冗余对，强制 minActive ≥ 1',
       ],
       [
-        'fn:VerifyDualStateDiff()',
-        'fork_snapshot (N-1) + traceroute',
-        '改前仿真验证正常态与主链断线切换态，防断链穿透',
+        'fn:DetectBGPWithdrawCascade()',
+        'routePolicies + reachability',
+        '关联 ip sla / track 探活与 BGP 宣告策略，改前预警双权威 DNS 自动撤路由风险',
       ],
       [
-        'fn:TraceBusinessImpact()',
+        'fn:TraceManagementLockout()',
         'differentialReachability + dependsOn+',
-        '跨跳追踪核心业务依赖链，确保门户与线上支付零中断',
+        '跨跳追踪远程运维通道依赖链，防止带内耦合导致工程师被锁在系统门外',
       ],
       [
-        'act:HardenSecurityBoundary()',
-        '受控模板编译 → Cisco IOS ACL',
-        '前置本体校验 + 双态门禁通过后，自动生成标准思科隔离配置',
+        'act:DrainBackboneLink()',
+        '受控模板编译 → Cisco Graceful Drain',
+        '前置本体校验 + Batfish 3/3 级联门禁通过后，仅对单条链路编译优雅排空配置',
       ],
     ],
     readingTitle: '延伸阅读',
     reading: [
+      [
+        '2021 Facebook 全球断网事件复盘',
+        '一次骨干网 BGP/DNS 变更引发全球 6 小时失联的完整复盘',
+        'https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/',
+      ],
       ['Batfish 开源网络验证引擎', '控制平面仿真与差分验证', 'https://www.batfish.org/'],
       ['Ontop VKG 系统', 'OWL 2 QL 与 R2RML 查询改写', '/resources/#ontop'],
       ['VKG × 设备诊断示例', '工业设备时序诊断与三维场景', '/examples/turbine/'],
@@ -112,90 +99,77 @@ const t = {
   },
   en: {
     title: 'VKG × Network Operations & Dynamic Ontology',
-    meta: 'Interactive example: five Cisco IOS routers and Batfish verification modeled with an OWL 2 RL dynamic ontology, comparing a traditional AI Agent against Dynamic Ontology + Batfish.',
+    meta: 'Interactive example: simplified 14-node reproduction of the Oct 2021 Facebook global BGP/DNS outage comparing raw vs Batfish+Ontology inputs and pre-change guardrails.',
     label: 'Examples',
     description:
-      'In a dual-link enterprise network of five native Cisco IOS routers, the primary partner link enforces an ACL while the idle backup link is missing one. A VKG dynamic ontology paired with Batfish abstracts raw configs into security boundaries, critical assets and business chains, wrapping constrained actions and dual-state pre-change verification into an auditable closed loop.',
-    scene: 'Interactive 3D scene',
+      'A simplified reproduction of the October 2021 six-hour Facebook global outage across 11 native Cisco IOS routers and 3 service planes (14 nodes): a routine backbone capacity maintenance command that cuts both backbone links triggers authoritative DNS servers to withdraw public BGP prefixes and locks out in-band remote operations. Compare the exact raw .cfg input fed to a Traditional AI Agent against the structured semantic context produced by Batfish + Dynamic Ontology.',
+    scene: 'Interactive 3D scene & Dual-Agent Input/Output comparison',
     footnote:
-      'Backed by five native Cisco IOS configs and real Batfish control-plane / ACL verification (0 parse warnings; 60 raw triples expanded to 616 via OWL 2 RL reasoning). Click "Tour" to replay the 5-step guided camera walkthrough, or run both agents directly inside the 3D stage.',
-    arenaTitle: 'Case study: Block external partners from core databases with zero downtime',
-    arenaDescription:
-      'On the same five-router Cisco network and unified task, compare a Traditional AI Agent (direct config edits) against Dynamic Ontology + Batfish + Agent across actions, pre-change checks and auditability.',
-    arenaRun: 'Run dual-Agent benchmark',
-    arenaApply: 'Apply ontology fix to sandbox',
-    arenaReset: 'Reset sandbox risk',
-    arenaStatusInit: 'Sandbox: Idle WAN-BACKUP missing ACL · Failover exposes Core Database',
-    workflowLabel: 'Workflow: ',
-    blackboxLabel: 'Black-box output returned to user (raw CLI snippet only)',
-    actionLabel: 'Dynamic ontology reasoning, constrained Action & dual-state simulation',
-    compiledLabel: 'Auto-compiled Cisco IOS isolation config',
-    checksTitle: 'Batfish normal + failover 3-point objective verification',
-    passTag: 'PASS',
-    rewriteTitle: 'How queries are rewritten',
-    rewriteDescription:
-      'On the left is the SPARQL query over the network ontology; on the right is the rewritten evaluation pushed down to Batfish tables and CMDB.',
-    evalLabel: 'Batfish + CMDB evaluation (simplified)',
-    resultLabel: 'Verified result: ',
+      'Simplified reproduction of the 2021 Facebook global BGP/DNS cascade outage (11 native Cisco IOS routers + 3 dependent planes; unified Kenney CC0 3D hardware models). Click "Restart tour" to step through all 8 guided camera steps.',
     mappingTitle: 'Mappings and dynamic ontology',
     mappingDescription:
-      'OBDA mappings keep native Cisco configs and Batfish tables in place. The OWL 2 RL ontology defines security boundary axioms, critical asset hierarchies and transitive business dependencies, plus constrained Actions and Functions.',
+      'OBDA mappings leave native Cisco configs and Batfish control-plane tables in place; the OWL 2 RL ontology explicitly models critical redundant backbone pairs, DNS BGP auto-withdrawal triggers and transitive in-band management lockout chains.',
     mappingLabel: 'OBDA mappings (excerpt)',
     ontologyLabel: 'Dynamic ontology (Turtle)',
     mappingNote:
-      'Adding a new critical asset subclass under :CriticalDataAsset automatically inherits full boundary protection with zero code changes.',
-    dataTitle: 'Source data (5 Cisco routers & core assets)',
+      'Resolving true control-plane behavior first and distilling it into compact semantic input ensures any new DNS trigger or remote-ops plane automatically inherits cascade blast-radius checks via OWL axioms.',
+    dataTitle: 'Source data (11 Cisco routers & 3 service planes)',
     dataDescription:
-      'Neither the configs nor CMDB store a "SecurityBoundary" or transitive business impact column; the dynamic ontology derives them on demand.',
-    routersCap: 'Cisco IOS routers & boundary policies',
-    assetsCap: 'Core assets & business dependencies',
+      'Raw Cisco IOS files only contain scattered BGP neighbor and ip sla / track lines—there is no "critical redundant backbone pair" or "in-band ops lockout chain" column until Batfish and the dynamic ontology infer them on the fly.',
+    routersCap: 'Cisco backbone & authoritative DNS routers',
+    assetsCap: 'Public entry, core DC & remote ops planes',
     rows: (n: number) => `${n} items`,
-    pointsTitle: 'Why dynamic ontology?',
+    pointsTitle: 'Why dynamic ontology + Batfish?',
     points: [
       [
         'hierarchy',
-        'Unified business semantic layer',
-        'Bridges the gap between raw IPs/CLIs and domain objects — modeling security boundaries, critical assets and business chains.',
+        'Semantic input distilled for Agents',
+        'Replaces ~3,400 tokens of scattered raw .cfg lines with a ~410-token Batfish-parsed & OWL-inferred graph highlighting redundancy constraints and lockout hazards.',
       ],
       [
         'sparkles',
-        'White-box, auditable impact',
-        'Replaces opaque CLI snippets with clear boundary and business impact verdicts that leaders and operators can audit at a glance.',
+        'Cross-device cascade prediction',
+        'Models :AutoBGPWithdrawTrigger and transitive :dependsOn+ to expose the exact domino chain (backbone loss -> DNS BGP withdrawal -> remote ops lockout) before deployment.',
       ],
       [
         'database',
-        'Axiom blind-spot detection & pre-change guardrails',
-        'Automatically catches idle unguarded backup links and verifies both normal and N-1 failover states via Batfish before deployment.',
+        'Constrained Action & pre-change gate',
+        'Blocks bulk shutdown pre-change with Batfish BGP/reachability diff and automatically compiles a safe single-link graceful drain with white-box auditability.',
       ],
     ],
     functionsCaption: 'Dynamic ontology Functions / Actions mapped to Batfish capabilities',
     colInterface: 'Ontology interface',
     colEngine: 'Batfish engine',
-    colMeaning: 'Operational value',
+    colMeaning: 'Cascade-prevention value',
     functions: [
       [
-        'fn:AuditSecurityBoundaries()',
-        'bgpSessionStatus + interfaceProperties',
-        'Uses OWL axioms to catch idle unguarded backup boundaries',
+        'fn:ResolveBackboneRedundancy()',
+        'bgpSessionStatus + bgpRib',
+        'Infers :CriticalBackboneNode redundant pairs via OWL axioms and enforces minActive >= 1',
       ],
       [
-        'fn:VerifyDualStateDiff()',
-        'fork_snapshot (N-1) + traceroute',
-        'Simulates normal and link-failure states before deployment',
+        'fn:DetectBGPWithdrawCascade()',
+        'routePolicies + reachability',
+        'Links ip sla / track probes to BGP export rules to predict DNS prefix withdrawal pre-change',
       ],
       [
-        'fn:TraceBusinessImpact()',
+        'fn:TraceManagementLockout()',
         'differentialReachability + dependsOn+',
-        'Traces multi-hop business chains to ensure zero downtime',
+        'Traces multi-hop remote ops dependencies so engineers are never locked out',
       ],
       [
-        'act:HardenSecurityBoundary()',
-        'Constrained compiler → Cisco IOS ACL',
-        'Compiles verified Cisco isolation configs only after guardrails pass',
+        'act:DrainBackboneLink()',
+        'Constrained compiler -> Cisco Graceful Drain',
+        'Compiles single-link graceful BGP drain only after ontology & 3/3 Batfish checks pass',
       ],
     ],
     readingTitle: 'Further reading',
     reading: [
+      [
+        'Meta Engineering: Oct 2021 Outage Details',
+        'Official postmortem of the global BGP/DNS backbone outage',
+        'https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/',
+      ],
       [
         'Batfish network verification engine',
         'Control-plane simulation & diff',
@@ -301,7 +275,7 @@ const reading = t.reading.map(([title, meta, href]) => ({
               {assets.map((a) => (
                 <tr>
                   <td>
-                    <b>{a.name}</b>
+                    <b>{lang === 'zh' ? a.name : a.labelEn}</b>
                   </td>
                   <td class="wkt">{a.ip}</td>
                   <td class="wkt">{a.inferredClass ?? a.rawClass}</td>
